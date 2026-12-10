@@ -1,0 +1,1883 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Không Gian Quản Lý Shop</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --accent-text: #1e40af;
+      --accent-border: #bfdbfe;
+    }
+    body[data-theme="teal"] {
+      --accent: #0d9488;
+      --accent-hover: #0f766e;
+      --accent-soft: #f0fdfa;
+      --accent-text: #115e59;
+      --accent-border: #99f6e4;
+    }
+    body[data-theme="indigo"] {
+      --accent: #4f46e5;
+      --accent-hover: #4338ca;
+      --accent-soft: #eef2ff;
+      --accent-text: #3730a3;
+      --accent-border: #c7d2fe;
+    }
+    body[data-theme="amber"] {
+      --accent: #d97706;
+      --accent-hover: #b45309;
+      --accent-soft: #fffbeb;
+      --accent-text: #92400e;
+      --accent-border: #fde68a;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    body.font-large {
+      font-size: 16.5px;
+    }
+    .btn-accent {
+      background-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn-accent:hover {
+      background-color: var(--accent-hover);
+    }
+    .nav-item.active {
+      background-color: var(--accent-soft);
+      color: var(--accent-text);
+      font-weight: 600;
+    }
+    .nav-item.active svg {
+      color: var(--accent);
+    }
+    .badge-accent {
+      background-color: var(--accent-soft);
+      color: var(--accent-text);
+      border: 1px solid var(--accent-border);
+    }
+    .ring-accent:focus {
+      outline: none;
+      box-shadow: 0 0 0 2px var(--accent-border);
+      border-color: var(--accent);
+    }
+    .chat-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .chat-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade {
+      animation: fadeSlide 0.18s ease-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-blue-100 selection:text-blue-900" data-theme="blue">
+  <!-- Mobile overlay -->
+  <div id="sidebarOverlay" class="fixed inset-0 bg-slate-900/40 z-30 hidden lg:hidden"></div>
+
+  <div class="flex min-h-screen">
+    <!-- Sidebar -->
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-64 bg-white border-r border-slate-200 flex flex-col transition-transform duration-200 -translate-x-full lg:translate-x-0 shrink-0">
+      <!-- Brand -->
+      <div class="h-16 px-5 flex items-center justify-between border-b border-slate-100">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div id="brandIcon" class="w-9 h-9 rounded-xl btn-accent flex items-center justify-center shrink-0 shadow-sm">
+            <i data-lucide="store" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <div id="sidebarShopName" class="font-bold text-slate-900 truncate text-sm">Shop Của Anh</div>
+            <div id="sidebarRoleBadge" class="text-xs text-slate-500 truncate">Chủ shop</div>
+          </div>
+        </div>
+        <button id="closeSidebarBtn" type="button" class="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Đóng menu">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Navigation -->
+      <nav id="mainNav" class="flex-1 overflow-y-auto p-3 space-y-1">
+        <button type="button" data-view="overview" class="nav-item active w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm text-slate-600 hover:bg-slate-100 transition">
+          <span class="flex items-center gap-3">
+            <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+            <span>Tổng quan</span>
+          </span>
+        </button>
+        <button type="button" data-view="orders" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm text-slate-600 hover:bg-slate-100 transition">
+          <span class="flex items-center gap-3">
+            <i data-lucide="shopping-bag" class="w-4 h-4"></i>
+            <span>Danh sách đơn</span>
+          </span>
+          <span id="badgePendingOrders" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">0</span>
+        </button>
+        <button type="button" data-view="products" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm text-slate-600 hover:bg-slate-100 transition">
+          <span class="flex items-center gap-3">
+            <i data-lucide="package" class="w-4 h-4"></i>
+            <span>Sản phẩm</span>
+          </span>
+          <span id="badgeProducts" class="text-xs text-slate-400 font-medium">0</span>
+        </button>
+        <button type="button" data-view="inventory" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm text-slate-600 hover:bg-slate-100 transition">
+          <span class="flex items-center gap-3">
+            <i data-lucide="warehouse" class="w-4 h-4"></i>
+            <span>Kho hàng</span>
+          </span>
+          <span id="badgeLowStock" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 hidden">0</span>
+        </button>
+        <button type="button" data-view="config" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm text-slate-600 hover:bg-slate-100 transition">
+          <span class="flex items-center gap-3">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+            <span>Cấu hình sản phẩm</span>
+          </span>
+        </button>
+        <button type="button" data-view="chat" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm text-slate-600 hover:bg-slate-100 transition">
+          <span class="flex items-center gap-3">
+            <i data-lucide="message-circle" class="w-4 h-4"></i>
+            <span>Chat khách hàng</span>
+          </span>
+          <span id="badgeUnreadChats" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 hidden">0</span>
+        </button>
+        <button type="button" data-view="analytics" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm text-slate-600 hover:bg-slate-100 transition">
+          <span class="flex items-center gap-3">
+            <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+            <span>Thống kê</span>
+          </span>
+        </button>
+      </nav>
+
+      <!-- Bottom Personalization Card -->
+      <div class="p-3 border-t border-slate-100">
+        <button id="openPersonalizeBtn" type="button" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-left transition">
+          <div class="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-600 shrink-0">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="text-xs font-semibold text-slate-800">Cá nhân hóa</div>
+            <div class="text-[11px] text-slate-500 truncate">Tên shop, vai trò, màu sắc</div>
+          </div>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main area -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Topbar -->
+      <header class="sticky top-0 z-20 h-16 bg-white/90 backdrop-blur border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <button id="openSidebarBtn" type="button" class="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100" aria-label="Mở menu">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+          <h1 id="pageTitle" class="text-lg font-bold text-slate-900 truncate">Tổng quan</h1>
+        </div>
+        <div class="flex items-center gap-2 sm:gap-3">
+          <select id="quickRoleSelect" aria-label="Chuyển vai trò làm việc" class="hidden sm:block text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 ring-accent cursor-pointer">
+            <option value="Chủ shop">Vai trò: Chủ shop</option>
+            <option value="Thư ký">Vai trò: Thư ký</option>
+            <option value="Chuyên viên Marketing">Vai trò: Marketing</option>
+            <option value="Kế toán">Vai trò: Kế toán</option>
+            <option value="Trợ lý vận hành">Vai trò: Trợ lý vận hành</option>
+          </select>
+          <button id="quickNewOrderBtn" type="button" class="btn-accent text-xs sm:text-sm font-medium px-3 sm:px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-sm transition">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">Tạo đơn mới</span>
+            <span class="sm:hidden">Đơn mới</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Dynamic Page Content -->
+      <main id="appContent" class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
+        <!-- Rendered by JS -->
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal Backdrop -->
+  <div id="modalBackdrop" class="fixed inset-0 bg-slate-900/45 z-50 hidden items-center justify-center p-4">
+    <div id="modalContainer" class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden animate-fade">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h2 id="modalTitle" class="font-bold text-slate-900 text-base">Tiêu đề</h2>
+        <button id="closeModalBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" aria-label="Đóng">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="modalBody" class="p-5 overflow-y-auto flex-1"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'anh_shop_workspace_v1';
+
+      const DEFAULT_STATE = {
+        settings: {
+          shopName: 'Shop Của Anh',
+          ownerName: 'Anh',
+          role: 'Chủ shop',
+          theme: 'blue',
+          fontSize: 'normal',
+          lowStockThreshold: 10
+        },
+        categories: ['Phụ kiện công nghệ', 'Thời trang', 'Gia dụng tiện ích', 'Mô hình & Quà tặng'],
+        attributes: [
+          { id: 'attr_color', name: 'Màu sắc', values: ['Đen', 'Trắng', 'Xanh navy', 'Xám bạc'] },
+          { id: 'attr_size', name: 'Kích thước', values: ['Nhỏ (S)', 'Vừa (M)', 'Lớn (L)', 'Tiêu chuẩn'] },
+          { id: 'attr_ver', name: 'Phiên bản', values: ['Tiêu chuẩn', 'Cao cấp', 'Bản giới hạn'] }
+        ],
+        configRules: {
+          skuPrefix: 'SP',
+          defaultShipping: 30000,
+          freeShipFrom: 500000,
+          vatPercent: 0,
+          autoDeductStock: true
+        },
+        products: [
+          { id: 'p1', sku: 'SP-001', name: 'Tai nghe Bluetooth Chống Ồn Pro', category: 'Phụ kiện công nghệ', variant: 'Đen / Cao cấp', costPrice: 320000, price: 590000, stock: 24, minStock: 10, bin: 'Kệ A1', status: 'active', sold: 48 },
+          { id: 'p2', sku: 'SP-002', name: 'Sạc nhanh GaN 65W 3 cổng', category: 'Phụ kiện công nghệ', variant: 'Trắng / Tiêu chuẩn', costPrice: 210000, price: 390000, stock: 7, minStock: 10, bin: 'Kệ A2', status: 'active', sold: 62 },
+          { id: 'p3', sku: 'SP-003', name: 'Áo thun Cotton Compact Basic', category: 'Thời trang', variant: 'Xanh navy / Lớn (L)', costPrice: 110000, price: 249000, stock: 38, minStock: 12, bin: 'Kệ B1', status: 'active', sold: 85 },
+          { id: 'p4', sku: 'SP-004', name: 'Bình giữ nhiệt Inox 304 750ml', category: 'Gia dụng tiện ích', variant: 'Xám bạc / Tiêu chuẩn', costPrice: 125000, price: 265000, stock: 5, minStock: 10, bin: 'Kệ C1', status: 'active', sold: 41 },
+          { id: 'p5', sku: 'SP-005', name: 'Mô hình xe tỉ lệ 1/64 Diecast', category: 'Mô hình & Quà tặng', variant: 'Xanh navy / Bản giới hạn', costPrice: 180000, price: 380000, stock: 14, minStock: 6, bin: 'Kệ D1', status: 'active', sold: 29 },
+          { id: 'p6', sku: 'SP-006', name: 'Đèn bàn LED chống cận cảm ứng', category: 'Gia dụng tiện ích', variant: 'Trắng / Cao cấp', costPrice: 195000, price: 360000, stock: 3, minStock: 8, bin: 'Kệ C2', status: 'active', sold: 33 },
+          { id: 'p7', sku: 'SP-007', name: 'Giá đỡ điện thoại hợp kim xoay 360', category: 'Phụ kiện công nghệ', variant: 'Xám bạc / Tiêu chuẩn', costPrice: 65000, price: 149000, stock: 42, minStock: 15, bin: 'Kệ A3', status: 'hidden', sold: 19 }
+        ],
+        inventoryLogs: [
+          { id: 'log1', date: '02/12/2026 14:20', productId: 'p1', productName: 'Tai nghe Bluetooth Chống Ồn Pro', type: 'in', qty: 15, note: 'Nhập lô mới từ nhà cung cấp', staff: 'Trợ lý vận hành' },
+          { id: 'log2', date: '02/12/2026 11:05', productId: 'p2', productName: 'Sạc nhanh GaN 65W 3 cổng', type: 'out', qty: 3, note: 'Xuất theo đơn #DH-2604', staff: 'Trợ lý vận hành' },
+          { id: 'log3', date: '01/12/2026 16:40', productId: 'p5', productName: 'Mô hình xe tỉ lệ 1/64 Diecast', type: 'in', qty: 10, note: 'Bổ sung hàng bán cuối tuần', staff: 'Chủ shop' }
+        ],
+        orders: [
+          { id: 'o1', code: 'DH-2606', customer: 'Nguyễn Minh Tuấn', phone: '0908 123 456', address: 'Biên Hòa, Đồng Nai', channel: 'Website', status: 'Chờ xác nhận', createdAt: '02/12/2026 20:15', shippingFee: 0, note: 'Giao giờ hành chính giúp mình', items: [{ productId: 'p1', name: 'Tai nghe Bluetooth Chống Ồn Pro', qty: 1, price: 590000 }] },
+          { id: 'o2', code: 'DH-2605', customer: 'Trần Thị Mai Hương', phone: '0912 887 231', address: 'Quận 7, TP.HCM', channel: 'Zalo', status: 'Chờ xác nhận', createdAt: '02/12/2026 18:40', shippingFee: 30000, note: 'Khách quen', items: [{ productId: 'p3', name: 'Áo thun Cotton Compact Basic', qty: 2, price: 249000 }] },
+          { id: 'o3', code: 'DH-2604', customer: 'Lê Hoàng Nam', phone: '0933 456 789', address: 'Long Thành, Đồng Nai', channel: 'Facebook', status: 'Đang đóng gói', createdAt: '02/12/2026 15:10', shippingFee: 0, note: 'Kiểm tra kỹ hộp mô hình', items: [{ productId: 'p5', name: 'Mô hình xe tỉ lệ 1/64 Diecast', qty: 2, price: 380000 }] },
+          { id: 'o4', code: 'DH-2603', customer: 'Phạm Quốc Bảo', phone: '0977 321 654', address: 'Thủ Đức, TP.HCM', channel: 'Website', status: 'Đang giao', createdAt: '01/12/2026 10:25', shippingFee: 30000, note: '', items: [{ productId: 'p2', name: 'Sạc nhanh GaN 65W 3 cổng', qty: 1, price: 390000 }] },
+          { id: 'o5', code: 'DH-2602', customer: 'Võ Thảo Vy', phone: '0909 555 214', address: 'Biên Hòa, Đồng Nai', channel: 'Shopee', status: 'Hoàn thành', createdAt: '30/11/2026 14:50', shippingFee: 0, note: 'Đã đánh giá 5 sao', items: [{ productId: 'p4', name: 'Bình giữ nhiệt Inox 304 750ml', qty: 2, price: 265000 }, { productId: 'p6', name: 'Đèn bàn LED chống cận cảm ứng', qty: 1, price: 360000 }] },
+          { id: 'o6', code: 'DH-2601', customer: 'Đặng Hữu Phước', phone: '0988 102 309', address: 'Dĩ An, Bình Dương', channel: 'Website', status: 'Hoàn thành', createdAt: '29/11/2026 09:12', shippingFee: 0, note: '', items: [{ productId: 'p1', name: 'Tai nghe Bluetooth Chống Ồn Pro', qty: 2, price: 590000 }] },
+          { id: 'o7', code: 'DH-2600', customer: 'Bùi Thanh Hằng', phone: '0903 771 882', address: 'Quận 3, TP.HCM', channel: 'Facebook', status: 'Đã hủy', createdAt: '28/11/2026 17:05', shippingFee: 30000, note: 'Khách đổi ý chọn màu khác', items: [{ productId: 'p3', name: 'Áo thun Cotton Compact Basic', qty: 1, price: 249000 }] }
+        ],
+        chats: [
+          {
+            id: 'c1', customer: 'Nguyễn Minh Tuấn', phone: '0908 123 456', channel: 'Zalo', unread: 2, tag: 'Hỏi đơn', lastTime: '20:18',
+            messages: [
+              { sender: 'customer', text: 'Chào shop, mình vừa đặt đơn tai nghe Pro mã DH-2606.', time: '20:16' },
+              { sender: 'customer', text: 'Bên mình có hỗ trợ giao trong sáng mai ở Biên Hòa không ạ?', time: '20:18' }
+            ]
+          },
+          {
+            id: 'c2', customer: 'Lê Hoàng Nam', phone: '0933 456 789', channel: 'Facebook', unread: 1, tag: 'VIP', lastTime: '19:45',
+            messages: [
+              { sender: 'customer', text: 'Shop ơi mẫu mô hình xe 1/64 có về thêm màu trắng không?', time: '19:40' },
+              { sender: 'shop', text: 'Chào anh Nam, hiện shop đang có sẵn bản Xanh navy giới hạn, tuần sau sẽ về thêm màu trắng ạ.', time: '19:42' },
+              { sender: 'customer', text: 'Ok vậy giữ giúp anh 1 chiếc màu trắng khi hàng về nhé!', time: '19:45' }
+            ]
+          },
+          {
+            id: 'c3', customer: 'Trần Thị Mai Hương', phone: '0912 887 231', channel: 'Zalo', unread: 0, tag: 'Tư vấn', lastTime: '18:35',
+            messages: [
+              { sender: 'customer', text: 'Áo thun Cotton size L khoảng 68kg mặc vừa không shop?', time: '18:30' },
+              { sender: 'shop', text: 'Dạ 68kg mặc size L form thoải mái rất đẹp luôn ạ. Shop miễn phí đổi size trong 7 ngày nhé!', time: '18:35' }
+            ]
+          },
+          {
+            id: 'c4', customer: 'Võ Thảo Vy', phone: '0909 555 214', channel: 'Shopee', unread: 0, tag: 'Tư vấn', lastTime: 'Hôm qua',
+            messages: [
+              { sender: 'customer', text: 'Mình nhận được bình giữ nhiệt và đèn bàn rồi, đóng gói cẩn thận lắm!', time: 'Hôm qua' },
+              { sender: 'shop', text: 'Cảm ơn bạn Vy đã ủng hộ shop ạ! Chúc bạn dùng sản phẩm thật ưng ý nhé.', time: 'Hôm qua' }
+            ]
+          }
+        ],
+        quickReplies: [
+          'Chào bạn, sản phẩm này hiện shop vẫn còn sẵn hàng ạ!',
+          'Dạ đơn hàng của bạn đang được đóng gói và sẽ bàn giao vận chuyển trong hôm nay ạ.',
+          'Đơn từ 500.000đ được miễn phí vận chuyển toàn quốc bạn nhé!',
+          'Cảm ơn bạn đã nhắn tin, shop sẽ kiểm tra và phản hồi ngay trong ít phút ạ.'
+        ],
+        teamTasks: [
+          { id: 't1', role: 'Thư ký', text: 'Xác nhận 2 đơn hàng mới và trả lời tin nhắn Zalo', done: false },
+          { id: 't2', role: 'Trợ lý vận hành', text: 'Kiểm kê kệ C1, C2 và nhập thêm Sạc GaN 65W', done: false },
+          { id: 't3', role: 'Chuyên viên Marketing', text: 'Lên bài đăng giới thiệu Mô hình xe 1/64 bản giới hạn', done: true },
+          { id: 't4', role: 'Kế toán', text: 'Đối soát doanh thu tuần cuối tháng 11', done: false }
+        ]
+      };
+
+      const ROLE_TIPS = {
+        'Chủ shop': 'Theo dõi nhanh doanh thu hôm nay, đơn chờ duyệt và các mã hàng sắp hết kho.',
+        'Thư ký': 'Ưu tiên xác nhận đơn hàng mới, phân loại chat khách hàng và cập nhật ghi chú giao hàng.',
+        'Chuyên viên Marketing': 'Xem các sản phẩm bán chạy nhất ở mục Thống kê để chọn mẫu chạy nội dung quảng bá.',
+        'Kế toán': 'Kiểm tra giá vốn, biên lợi nhuận sản phẩm và xuất báo cáo CSV cuối ngày.',
+        'Trợ lý vận hành': 'Ưu tiên đóng gói các đơn chờ gửi và nhập bổ sung các sản phẩm dưới mức tồn tối thiểu.'
+      };
+
+      let state = loadState();
+      let currentView = 'overview';
+      let orderFilter = 'Tất cả';
+      let orderSearch = '';
+      let productSearch = '';
+      let productCatFilter = 'Tất cả';
+      let inventoryFilter = 'all';
+      let selectedChatId = state.chats[0] ? state.chats[0].id : null;
+      let chatFilter = 'all';
+      let analyticsRange = '7d';
+      let charts = {};
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            return Object.assign({}, DEFAULT_STATE, parsed, {
+              settings: Object.assign({}, DEFAULT_STATE.settings, parsed.settings || {}),
+              configRules: Object.assign({}, DEFAULT_STATE.configRules, parsed.configRules || {})
+            });
+          }
+        } catch (e) {}
+        return JSON.parse(JSON.stringify(DEFAULT_STATE));
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {}
+      }
+
+      function fmtMoney(n) {
+        const val = Number(n) || 0;
+        return val.toLocaleString('vi-VN') + 'đ';
+      }
+
+      function nowStr() {
+        const d = new Date();
+        const pad = (x) => String(x).padStart(2, '0');
+        return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      }
+
+      function timeStr() {
+        const d = new Date();
+        const pad = (x) => String(x).padStart(2, '0');
+        return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      }
+
+      function esc(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function orderTotal(o) {
+        const sub = (o.items || []).reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0);
+        return sub + (Number(o.shippingFee) || 0);
+      }
+
+      function showToast(message, type = 'success') {
+        const container = document.getElementById('toastContainer');
+        const el = document.createElement('div');
+        const colors = type === 'error'
+          ? 'bg-rose-600 text-white'
+          : type === 'info'
+          ? 'bg-slate-800 text-white'
+          : 'bg-emerald-600 text-white';
+        el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2 animate-fade ${colors}`;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.2s';
+          setTimeout(() => el.remove(), 220);
+        }, 2600);
+      }
+
+      function applySettingsUI() {
+        document.body.setAttribute('data-theme', state.settings.theme || 'blue');
+        document.body.classList.toggle('font-large', state.settings.fontSize === 'large');
+        document.getElementById('sidebarShopName').textContent = state.settings.shopName || 'Shop Của Anh';
+        document.getElementById('sidebarRoleBadge').textContent = state.settings.role || 'Chủ shop';
+        document.getElementById('quickRoleSelect').value = state.settings.role || 'Chủ shop';
+        document.title = (state.settings.shopName || 'Shop Của Anh') + ' — Quản lý công việc';
+      }
+
+      function updateBadges() {
+        const pendingCount = state.orders.filter(o => o.status === 'Chờ xác nhận').length;
+        const badgePending = document.getElementById('badgePendingOrders');
+        badgePending.textContent = pendingCount;
+        badgePending.classList.toggle('hidden', pendingCount === 0);
+
+        document.getElementById('badgeProducts').textContent = state.products.length;
+
+        const lowCount = state.products.filter(p => p.stock <= (p.minStock || state.settings.lowStockThreshold)).length;
+        const badgeLow = document.getElementById('badgeLowStock');
+        badgeLow.textContent = lowCount;
+        badgeLow.classList.toggle('hidden', lowCount === 0);
+
+        const unreadCount = state.chats.reduce((s, c) => s + (c.unread || 0), 0);
+        const badgeChat = document.getElementById('badgeUnreadChats');
+        badgeChat.textContent = unreadCount;
+        badgeChat.classList.toggle('hidden', unreadCount === 0);
+      }
+
+      function destroyCharts() {
+        Object.values(charts).forEach(ch => {
+          if (ch && typeof ch.destroy === 'function') ch.destroy();
+        });
+        charts = {};
+      }
+
+      function statusBadge(status) {
+        const map = {
+          'Chờ xác nhận': 'bg-amber-50 text-amber-700 border-amber-200',
+          'Đang đóng gói': 'bg-blue-50 text-blue-700 border-blue-200',
+          'Đang giao': 'bg-indigo-50 text-indigo-700 border-indigo-200',
+          'Hoàn thành': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+          'Đã hủy': 'bg-slate-100 text-slate-500 border-slate-200'
+        };
+        const cls = map[status] || 'bg-slate-100 text-slate-700 border-slate-200';
+        return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${cls}">${esc(status)}</span>`;
+      }
+
+      function openModal(title, html, maxW = 'max-w-lg') {
+        const container = document.getElementById('modalContainer');
+        container.className = `bg-white rounded-2xl shadow-xl border border-slate-200 w-full ${maxW} max-h-[90vh] flex flex-col overflow-hidden animate-fade`;
+        document.getElementById('modalTitle').textContent = title;
+        document.getElementById('modalBody').innerHTML = html;
+        const bd = document.getElementById('modalBackdrop');
+        bd.classList.remove('hidden');
+        bd.classList.add('flex');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function closeModal() {
+        const bd = document.getElementById('modalBackdrop');
+        bd.classList.add('hidden');
+        bd.classList.remove('flex');
+      }
+
+      function switchView(view) {
+        currentView = view;
+        const titles = {
+          overview: 'Tổng quan',
+          orders: 'Danh sách đơn hàng',
+          products: 'Sản phẩm',
+          inventory: 'Quản lý kho',
+          config: 'Cấu hình sản phẩm',
+          chat: 'Chat khách hàng',
+          analytics: 'Thống kê'
+        };
+        document.getElementById('pageTitle').textContent = titles[view] || 'Tổng quan';
+        document.querySelectorAll('#mainNav .nav-item').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.view === view);
+        });
+        closeMobileSidebar();
+        renderCurrentView();
+      }
+
+      function openMobileSidebar() {
+        document.getElementById('sidebar').classList.remove('-translate-x-full');
+        document.getElementById('sidebarOverlay').classList.remove('hidden');
+      }
+
+      function closeMobileSidebar() {
+        document.getElementById('sidebar').classList.add('-translate-x-full');
+        document.getElementById('sidebarOverlay').classList.add('hidden');
+      }
+
+      // ======================== VIEWS ========================
+      function renderCurrentView() {
+        destroyCharts();
+        updateBadges();
+        const root = document.getElementById('appContent');
+        if (currentView === 'overview') renderOverview(root);
+        else if (currentView === 'orders') renderOrders(root);
+        else if (currentView === 'products') renderProducts(root);
+        else if (currentView === 'inventory') renderInventory(root);
+        else if (currentView === 'config') renderConfig(root);
+        else if (currentView === 'chat') renderChat(root);
+        else if (currentView === 'analytics') renderAnalytics(root);
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // 1. TỔNG QUAN
+      function renderOverview(root) {
+        const validOrders = state.orders.filter(o => o.status !== 'Đã hủy');
+        const totalRevenue = validOrders.reduce((s, o) => s + orderTotal(o), 0);
+        const pendingOrders = state.orders.filter(o => o.status === 'Chờ xác nhận');
+        const lowStockItems = state.products.filter(p => p.stock <= (p.minStock || state.settings.lowStockThreshold));
+        const unreadChats = state.chats.reduce((s, c) => s + (c.unread || 0), 0);
+        const roleTip = ROLE_TIPS[state.settings.role] || ROLE_TIPS['Chủ shop'];
+
+        root.innerHTML = `
+          <div class="space-y-6 animate-fade">
+            <!-- Greeting banner -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full badge-accent mb-2">
+                  <i data-lucide="user-check" class="w-3.5 h-3.5"></i>
+                  <span>${esc(state.settings.role)} · ${esc(state.settings.shopName)}</span>
+                </div>
+                <h2 class="text-xl font-bold text-slate-900">Chào ${esc(state.settings.ownerName)}, chúc một ngày làm việc hiệu quả!</h2>
+                <p class="text-sm text-slate-500 mt-1">${esc(roleTip)}</p>
+              </div>
+              <div class="flex flex-wrap gap-2 shrink-0">
+                <button type="button" data-action="go-inventory" class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 flex items-center gap-1.5 transition">
+                  <i data-lucide="arrow-down-to-line" class="w-4 h-4"></i> Nhập kho
+                </button>
+                <button type="button" data-action="go-chat" class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 flex items-center gap-1.5 transition">
+                  <i data-lucide="message-circle" class="w-4 h-4"></i> Trả lời khách (${unreadChats})
+                </button>
+              </div>
+            </div>
+
+            <!-- KPI Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <div class="bg-white rounded-2xl border border-slate-200 p-5">
+                <div class="flex items-center justify-between text-slate-500 text-xs font-medium">
+                  <span>Doanh thu (đơn hợp lệ)</span>
+                  <span class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><i data-lucide="wallet" class="w-4 h-4"></i></span>
+                </div>
+                <div class="text-2xl font-bold text-slate-900 mt-2">${fmtMoney(totalRevenue)}</div>
+                <div class="text-xs text-slate-500 mt-1">${validOrders.length} đơn đang xử lý & hoàn thành</div>
+              </div>
+
+              <button type="button" data-action="go-orders-pending" class="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-amber-300 transition">
+                <div class="flex items-center justify-between text-slate-500 text-xs font-medium">
+                  <span>Đơn chờ xác nhận</span>
+                  <span class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><i data-lucide="clock" class="w-4 h-4"></i></span>
+                </div>
+                <div class="text-2xl font-bold text-slate-900 mt-2">${pendingOrders.length}</div>
+                <div class="text-xs text-amber-700 mt-1 font-medium">Nhấn để xử lý ngay →</div>
+              </button>
+
+              <button type="button" data-action="go-inventory-low" class="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-rose-300 transition">
+                <div class="flex items-center justify-between text-slate-500 text-xs font-medium">
+                  <span>Sản phẩm sắp hết kho</span>
+                  <span class="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center"><i data-lucide="alert-triangle" class="w-4 h-4"></i></span>
+                </div>
+                <div class="text-2xl font-bold text-slate-900 mt-2">${lowStockItems.length}</div>
+                <div class="text-xs text-rose-600 mt-1 font-medium">${lowStockItems.length > 0 ? 'Cần nhập bổ sung sớm →' : 'Kho hàng đang ổn định'}</div>
+              </button>
+
+              <button type="button" data-action="go-chat" class="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-blue-300 transition">
+                <div class="flex items-center justify-between text-slate-500 text-xs font-medium">
+                  <span>Tin nhắn chưa đọc</span>
+                  <span class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><i data-lucide="messages-square" class="w-4 h-4"></i></span>
+                </div>
+                <div class="text-2xl font-bold text-slate-900 mt-2">${unreadChats}</div>
+                <div class="text-xs text-blue-700 mt-1 font-medium">Từ ${state.chats.length} cuộc hội thoại →</div>
+              </button>
+            </div>
+
+            <!-- 2-col main grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+              <!-- Recent Orders -->
+              <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                  <h3 class="font-semibold text-slate-900 text-sm">Đơn hàng gần đây</h3>
+                  <button type="button" data-action="go-orders" class="text-xs font-medium text-blue-600 hover:underline">Xem tất cả</button>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left text-sm">
+                    <thead class="bg-slate-50 text-slate-500 text-xs">
+                      <tr>
+                        <th class="px-5 py-3 font-medium">Mã đơn</th>
+                        <th class="px-5 py-3 font-medium">Khách hàng</th>
+                        <th class="px-5 py-3 font-medium">Tổng tiền</th>
+                        <th class="px-5 py-3 font-medium">Trạng thái</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                      ${state.orders.slice(0, 5).map(o => `
+                        <tr class="hover:bg-slate-50/70">
+                          <td class="px-5 py-3 font-semibold text-slate-800">${esc(o.code)}</td>
+                          <td class="px-5 py-3">
+                            <div class="font-medium text-slate-800">${esc(o.customer)}</div>
+                            <div class="text-xs text-slate-400">${esc(o.channel)} · ${esc(o.createdAt)}</div>
+                          </td>
+                          <td class="px-5 py-3 font-semibold text-slate-900">${fmtMoney(orderTotal(o))}</td>
+                          <td class="px-5 py-3">${statusBadge(o.status)}</td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Team checklist & Low stock -->
+              <div class="space-y-5">
+                <!-- Team tasks -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5">
+                  <div class="flex items-center justify-between mb-3">
+                    <h3 class="font-semibold text-slate-900 text-sm">Việc cần làm hôm nay</h3>
+                    <span class="text-xs text-slate-400">${state.teamTasks.filter(t => t.done).length}/${state.teamTasks.length} xong</span>
+                  </div>
+                  <div class="space-y-2 mb-3">
+                    ${state.teamTasks.map(t => `
+                      <label class="flex items-start gap-2.5 p-2 rounded-xl hover:bg-slate-50 cursor-pointer">
+                        <input type="checkbox" data-toggle-task="${esc(t.id)}" ${t.done ? 'checked' : ''} class="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+                        <div class="flex-1 min-w-0">
+                          <div class="text-sm ${t.done ? 'line-through text-slate-400' : 'text-slate-700'}">${esc(t.text)}</div>
+                          <div class="text-[11px] text-slate-400">${esc(t.role)}</div>
+                        </div>
+                      </label>
+                    `).join('')}
+                  </div>
+                  <form id="addTaskForm" class="flex gap-2">
+                    <input type="text" id="newTaskInput" placeholder="Thêm đầu việc nhanh..." class="flex-1 text-xs border border-slate-200 rounded-xl px-3 py-2 ring-accent" required />
+                    <button type="submit" class="btn-accent px-3 py-2 rounded-xl text-xs font-medium shrink-0">Thêm</button>
+                  </form>
+                </div>
+
+                <!-- Low stock box -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5">
+                  <h3 class="font-semibold text-slate-900 text-sm mb-3">Cảnh báo tồn kho thấp</h3>
+                  ${lowStockItems.length === 0 ? `
+                    <p class="text-xs text-slate-500">Tất cả sản phẩm đều đang đủ tồn kho.</p>
+                  ` : `
+                    <div class="space-y-2.5">
+                      ${lowStockItems.map(p => `
+                        <div class="flex items-center justify-between gap-2 text-sm">
+                          <div class="min-w-0">
+                            <div class="font-medium text-slate-800 truncate">${esc(p.name)}</div>
+                            <div class="text-xs text-slate-400">${esc(p.sku)} · ${esc(p.bin)}</div>
+                          </div>
+                          <span class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-semibold text-xs shrink-0">Còn ${p.stock}</span>
+                        </div>
+                      `).join('')}
+                    </div>
+                  `}
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        root.querySelector('[data-action="go-inventory"]').addEventListener('click', () => switchView('inventory'));
+        root.querySelector('[data-action="go-orders"]').addEventListener('click', () => switchView('orders'));
+        root.querySelector('[data-action="go-orders-pending"]').addEventListener('click', () => { orderFilter = 'Chờ xác nhận'; switchView('orders'); });
+        root.querySelector('[data-action="go-inventory-low"]').addEventListener('click', () => { inventoryFilter = 'low'; switchView('inventory'); });
+        root.querySelectorAll('[data-action="go-chat"]').forEach(b => b.addEventListener('click', () => switchView('chat')));
+
+        root.querySelectorAll('[data-toggle-task]').forEach(cb => {
+          cb.addEventListener('change', () => {
+            const task = state.teamTasks.find(t => t.id === cb.dataset.toggleTask);
+            if (task) {
+              task.done = cb.checked;
+              saveState();
+              renderCurrentView();
+            }
+          });
+        });
+
+        document.getElementById('addTaskForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const input = document.getElementById('newTaskInput');
+          const txt = input.value.trim();
+          if (!txt) return;
+          state.teamTasks.unshift({ id: 't_' + Date.now(), role: state.settings.role, text: txt, done: false });
+          saveState();
+          showToast('Đã thêm đầu việc mới');
+          renderCurrentView();
+        });
+      }
+
+      // 2. DANH SÁCH ĐƠN
+      function renderOrders(root) {
+        const statuses = ['Tất cả', 'Chờ xác nhận', 'Đang đóng gói', 'Đang giao', 'Hoàn thành', 'Đã hủy'];
+        const filtered = state.orders.filter(o => {
+          const matchStatus = orderFilter === 'Tất cả' || o.status === orderFilter;
+          const q = orderSearch.trim().toLowerCase();
+          const matchSearch = !q || o.code.toLowerCase().includes(q) || o.customer.toLowerCase().includes(q) || o.phone.includes(q);
+          return matchStatus && matchSearch;
+        });
+
+        root.innerHTML = `
+          <div class="space-y-4 animate-fade">
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div class="flex flex-wrap gap-1.5">
+                ${statuses.map(st => {
+                  const cnt = st === 'Tất cả' ? state.orders.length : state.orders.filter(o => o.status === st).length;
+                  const active = orderFilter === st;
+                  return `<button type="button" data-order-filter="${esc(st)}" class="px-3 py-1.5 rounded-xl text-xs font-medium transition ${active ? 'btn-accent shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${esc(st)} (${cnt})</button>`;
+                }).join('')}
+              </div>
+              <div class="relative w-full md:w-64">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input id="orderSearchInput" type="text" value="${esc(orderSearch)}" placeholder="Tìm mã đơn, tên, SĐT..." class="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl ring-accent" />
+              </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                  <thead class="bg-slate-50 text-slate-500 text-xs border-b border-slate-100">
+                    <tr>
+                      <th class="px-4 py-3 font-medium">Mã đơn</th>
+                      <th class="px-4 py-3 font-medium">Khách hàng</th>
+                      <th class="px-4 py-3 font-medium">Sản phẩm</th>
+                      <th class="px-4 py-3 font-medium">Tổng cộng</th>
+                      <th class="px-4 py-3 font-medium">Trạng thái</th>
+                      <th class="px-4 py-3 font-medium text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${filtered.length === 0 ? `
+                      <tr><td colspan="6" class="px-4 py-10 text-center text-slate-400 text-sm">Không tìm thấy đơn hàng phù hợp.</td></tr>
+                    ` : filtered.map(o => `
+                      <tr class="hover:bg-slate-50/70">
+                        <td class="px-4 py-3.5">
+                          <div class="font-semibold text-slate-900">${esc(o.code)}</div>
+                          <div class="text-xs text-slate-400">${esc(o.createdAt)}</div>
+                        </td>
+                        <td class="px-4 py-3.5">
+                          <div class="font-medium text-slate-800">${esc(o.customer)}</div>
+                          <div class="text-xs text-slate-500">${esc(o.phone)} · ${esc(o.channel)}</div>
+                        </td>
+                        <td class="px-4 py-3.5 max-w-xs">
+                          <div class="text-slate-700 truncate">${o.items.map(it => `${esc(it.name)} (x${it.qty})`).join(', ')}</div>
+                          ${o.note ? `<div class="text-xs text-amber-700 truncate mt-0.5">Ghi chú: ${esc(o.note)}</div>` : ''}
+                        </td>
+                        <td class="px-4 py-3.5 font-semibold text-slate-900 whitespace-nowrap">${fmtMoney(orderTotal(o))}</td>
+                        <td class="px-4 py-3.5">
+                          <select data-order-status="${esc(o.id)}" class="text-xs font-medium border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white ring-accent cursor-pointer">
+                            ${['Chờ xác nhận', 'Đang đóng gói', 'Đang giao', 'Hoàn thành', 'Đã hủy'].map(st => `<option value="${esc(st)}" ${o.status === st ? 'selected' : ''}>${esc(st)}</option>`).join('')}
+                          </select>
+                        </td>
+                        <td class="px-4 py-3.5 text-right whitespace-nowrap">
+                          <button type="button" data-view-order="${esc(o.id)}" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 border border-slate-200">Chi tiết</button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `;
+
+        root.querySelectorAll('[data-order-filter]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            orderFilter = btn.dataset.orderFilter;
+            renderCurrentView();
+          });
+        });
+
+        document.getElementById('orderSearchInput').addEventListener('input', (e) => {
+          orderSearch = e.target.value;
+          renderCurrentView();
+          const inp = document.getElementById('orderSearchInput');
+          if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+        });
+
+        root.querySelectorAll('[data-order-status]').forEach(sel => {
+          sel.addEventListener('change', () => {
+            const ord = state.orders.find(o => o.id === sel.dataset.orderStatus);
+            if (!ord) return;
+            ord.status = sel.value;
+            saveState();
+            updateBadges();
+            showToast(`Đã cập nhật ${ord.code} → ${ord.status}`);
+            renderCurrentView();
+          });
+        });
+
+        root.querySelectorAll('[data-view-order]').forEach(btn => {
+          btn.addEventListener('click', () => openOrderDetailModal(btn.dataset.viewOrder));
+        });
+      }
+
+      function openOrderDetailModal(orderId) {
+        const o = state.orders.find(x => x.id === orderId);
+        if (!o) return;
+        const subtotal = o.items.reduce((s, it) => s + it.qty * it.price, 0);
+        openModal(`Chi tiết đơn ${o.code}`, `
+          <div class="space-y-4 text-sm">
+            <div class="flex items-center justify-between bg-slate-50 p-3.5 rounded-xl">
+              <div>
+                <div class="text-xs text-slate-500">Ngày tạo: ${esc(o.createdAt)} · Kênh: ${esc(o.channel)}</div>
+                <div class="font-semibold text-slate-900 mt-0.5">${esc(o.customer)} — ${esc(o.phone)}</div>
+                <div class="text-xs text-slate-600 mt-0.5">${esc(o.address)}</div>
+              </div>
+              <div>${statusBadge(o.status)}</div>
+            </div>
+            <div class="border border-slate-200 rounded-xl divide-y divide-slate-100">
+              ${o.items.map(it => `
+                <div class="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                  <div>
+                    <div class="font-medium text-slate-800">${esc(it.name)}</div>
+                    <div class="text-xs text-slate-500">${fmtMoney(it.price)} × ${it.qty}</div>
+                  </div>
+                  <div class="font-semibold text-slate-900">${fmtMoney(it.price * it.qty)}</div>
+                </div>
+              `).join('')}
+            </div>
+            <div class="space-y-1.5 text-sm border-t border-slate-100 pt-3">
+              <div class="flex justify-between text-slate-500"><span>Tạm tính</span><span>${fmtMoney(subtotal)}</span></div>
+              <div class="flex justify-between text-slate-500"><span>Phí vận chuyển</span><span>${o.shippingFee === 0 ? 'Miễn phí' : fmtMoney(o.shippingFee)}</span></div>
+              <div class="flex justify-between font-bold text-slate-900 text-base pt-1"><span>Tổng cộng</span><span>${fmtMoney(orderTotal(o))}</span></div>
+            </div>
+            ${o.note ? `<div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900"><strong>Ghi chú:</strong> ${esc(o.note)}</div>` : ''}
+          </div>
+        `);
+      }
+
+      function openNewOrderModal(prefillCustomer = '', prefillPhone = '', prefillChannel = 'Website') {
+        const activeProducts = state.products.filter(p => p.status === 'active');
+        openModal('Tạo đơn hàng mới', `
+          <form id="newOrderForm" class="space-y-3.5 text-sm">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Tên khách hàng *</label>
+                <input name="customer" value="${esc(prefillCustomer)}" required placeholder="VD: Nguyễn Văn A" class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Số điện thoại *</label>
+                <input name="phone" value="${esc(prefillPhone)}" required placeholder="0909..." class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Địa chỉ giao hàng</label>
+                <input name="address" placeholder="Biên Hòa, Đồng Nai" class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Kênh bán</label>
+                <select name="channel" class="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white ring-accent">
+                  ${['Website', 'Zalo', 'Facebook', 'Shopee'].map(ch => `<option value="${ch}" ${ch === prefillChannel ? 'selected' : ''}>${ch}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-3">
+              <div class="col-span-2">
+                <label class="block text-xs font-medium text-slate-600 mb-1">Sản phẩm *</label>
+                <select name="productId" class="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white ring-accent">
+                  ${activeProducts.map(p => `<option value="${esc(p.id)}">${esc(p.name)} — ${fmtMoney(p.price)} (Tồn: ${p.stock})</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Số lượng *</label>
+                <input name="qty" type="number" min="1" value="1" required class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Ghi chú đơn hàng</label>
+              <input name="note" placeholder="VD: Giao giờ hành chính..." class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+            </div>
+            <div class="pt-2 flex justify-end gap-2">
+              <button type="button" id="cancelNewOrder" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium">Hủy</button>
+              <button type="submit" class="btn-accent px-4 py-2 rounded-xl font-medium">Lưu đơn hàng</button>
+            </div>
+          </form>
+        `);
+        document.getElementById('cancelNewOrder').addEventListener('click', closeModal);
+        document.getElementById('newOrderForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const prod = state.products.find(p => p.id === fd.get('productId'));
+          const qty = Math.max(1, parseInt(fd.get('qty'), 10) || 1);
+          if (!prod) return;
+          const sub = prod.price * qty;
+          const ship = sub >= state.configRules.freeShipFrom ? 0 : state.configRules.defaultShipping;
+          const code = 'DH-' + (2607 + state.orders.length);
+          state.orders.unshift({
+            id: 'o_' + Date.now(),
+            code,
+            customer: fd.get('customer').trim(),
+            phone: fd.get('phone').trim(),
+            address: fd.get('address').trim() || 'Chưa cập nhật',
+            channel: fd.get('channel'),
+            status: 'Chờ xác nhận',
+            createdAt: nowStr(),
+            shippingFee: ship,
+            note: fd.get('note').trim(),
+            items: [{ productId: prod.id, name: prod.name, qty, price: prod.price }]
+          });
+          if (state.configRules.autoDeductStock) {
+            prod.stock = Math.max(0, prod.stock - qty);
+            prod.sold = (prod.sold || 0) + qty;
+            state.inventoryLogs.unshift({
+              id: 'log_' + Date.now(),
+              date: nowStr(),
+              productId: prod.id,
+              productName: prod.name,
+              type: 'out',
+              qty,
+              note: `Tự động trừ kho theo đơn ${code}`,
+              staff: state.settings.role
+            });
+          }
+          saveState();
+          closeModal();
+          showToast(`Đã tạo đơn ${code} thành công`);
+          renderCurrentView();
+        });
+      }
+
+      // 3. SẢN PHẨM
+      function renderProducts(root) {
+        const cats = ['Tất cả', ...state.categories];
+        const filtered = state.products.filter(p => {
+          const matchCat = productCatFilter === 'Tất cả' || p.category === productCatFilter;
+          const q = productSearch.trim().toLowerCase();
+          const matchQ = !q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || p.variant.toLowerCase().includes(q);
+          return matchCat && matchQ;
+        });
+
+        root.innerHTML = `
+          <div class="space-y-4 animate-fade">
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-2 flex-1">
+                <div class="relative w-full sm:w-64">
+                  <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                  <input id="productSearchInput" type="text" value="${esc(productSearch)}" placeholder="Tìm tên sản phẩm, mã SKU..." class="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl ring-accent" />
+                </div>
+                <select id="productCatSelect" class="text-sm border border-slate-200 rounded-xl px-3 py-2 bg-white ring-accent">
+                  ${cats.map(c => `<option value="${esc(c)}" ${productCatFilter === c ? 'selected' : ''}>Danh mục: ${esc(c)}</option>`).join('')}
+                </select>
+              </div>
+              <button id="addProductBtn" type="button" class="btn-accent px-4 py-2 rounded-xl text-sm font-medium flex items-center justify-center gap-1.5 shrink-0">
+                <i data-lucide="plus" class="w-4 h-4"></i> Thêm sản phẩm
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              ${filtered.length === 0 ? `
+                <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-400 text-sm">Chưa có sản phẩm phù hợp.</div>
+              ` : filtered.map(p => {
+                const margin = p.price > 0 ? Math.round(((p.price - p.costPrice) / p.price) * 100) : 0;
+                const isLow = p.stock <= (p.minStock || state.settings.lowStockThreshold);
+                return `
+                  <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col justify-between gap-3 hover:shadow-sm transition">
+                    <div>
+                      <div class="flex items-start justify-between gap-2">
+                        <span class="text-xs font-mono px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">${esc(p.sku)}</span>
+                        <button type="button" data-toggle-prod-status="${esc(p.id)}" class="text-xs font-medium px-2.5 py-0.5 rounded-full border transition ${p.status === 'active' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}">
+                          ${p.status === 'active' ? 'Đang bán' : 'Tạm ẩn'}
+                        </button>
+                      </div>
+                      <h3 class="font-semibold text-slate-900 mt-2.5">${esc(p.name)}</h3>
+                      <div class="text-xs text-slate-500 mt-1">${esc(p.category)} · ${esc(p.variant)}</div>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-100 space-y-2.5">
+                      <div class="flex items-baseline justify-between">
+                        <div>
+                          <div class="text-xs text-slate-400">Giá bán</div>
+                          <div class="text-base font-bold text-slate-900">${fmtMoney(p.price)}</div>
+                        </div>
+                        <div class="text-right">
+                          <div class="text-xs text-slate-400">Tồn kho</div>
+                          <div class="text-sm font-semibold ${isLow ? 'text-rose-600' : 'text-slate-800'}">${p.stock} (${esc(p.bin)})</div>
+                        </div>
+                      </div>
+                      <div class="flex items-center justify-between text-xs text-slate-500">
+                        <span>Giá vốn: ${fmtMoney(p.costPrice)} (Lãi ~${margin}%)</span>
+                        <span>Đã bán: ${p.sold || 0}</span>
+                      </div>
+                      <div class="flex gap-2 pt-1">
+                        <button type="button" data-edit-prod="${esc(p.id)}" class="flex-1 py-1.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50">Chỉnh sửa</button>
+                        <button type="button" data-delete-prod="${esc(p.id)}" class="px-3 py-1.5 rounded-xl border border-rose-200 text-xs font-medium text-rose-600 hover:bg-rose-50">Xóa</button>
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+
+        document.getElementById('productSearchInput').addEventListener('input', (e) => {
+          productSearch = e.target.value;
+          renderCurrentView();
+          const inp = document.getElementById('productSearchInput');
+          if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+        });
+        document.getElementById('productCatSelect').addEventListener('change', (e) => {
+          productCatFilter = e.target.value;
+          renderCurrentView();
+        });
+        document.getElementById('addProductBtn').addEventListener('click', () => openProductModal(null));
+        root.querySelectorAll('[data-edit-prod]').forEach(b => b.addEventListener('click', () => openProductModal(b.dataset.editProd)));
+        root.querySelectorAll('[data-toggle-prod-status]').forEach(b => {
+          b.addEventListener('click', () => {
+            const p = state.products.find(x => x.id === b.dataset.toggleProdStatus);
+            if (!p) return;
+            p.status = p.status === 'active' ? 'hidden' : 'active';
+            saveState();
+            showToast(`Đã chuyển "${p.name}" sang ${p.status === 'active' ? 'Đang bán' : 'Tạm ẩn'}`);
+            renderCurrentView();
+          });
+        });
+        root.querySelectorAll('[data-delete-prod]').forEach(b => {
+          b.addEventListener('click', () => {
+            const p = state.products.find(x => x.id === b.dataset.deleteProd);
+            if (!p) return;
+            openModal('Xác nhận xóa sản phẩm', `
+              <p class="text-sm text-slate-600">Anh có chắc muốn xóa sản phẩm <strong>${esc(p.name)}</strong> (${esc(p.sku)}) khỏi danh sách không?</p>
+              <div class="flex justify-end gap-2 mt-5">
+                <button type="button" id="cancelDelProd" class="px-4 py-2 rounded-xl border border-slate-200 text-sm text-slate-600">Hủy</button>
+                <button type="button" id="confirmDelProd" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium">Xóa sản phẩm</button>
+              </div>
+            `, 'max-w-sm');
+            document.getElementById('cancelDelProd').addEventListener('click', closeModal);
+            document.getElementById('confirmDelProd').addEventListener('click', () => {
+              state.products = state.products.filter(x => x.id !== p.id);
+              saveState();
+              closeModal();
+              showToast('Đã xóa sản phẩm', 'info');
+              renderCurrentView();
+            });
+          });
+        });
+      }
+
+      function openProductModal(prodId) {
+        const p = prodId ? state.products.find(x => x.id === prodId) : null;
+        const nextSku = `${state.configRules.skuPrefix || 'SP'}-${String(state.products.length + 1).padStart(3, '0')}`;
+        const attrSuggestions = state.attributes.map(a => `${a.name}: ${a.values.join(', ')}`).join(' | ');
+
+        openModal(p ? 'Chỉnh sửa sản phẩm' : 'Thêm sản phẩm mới', `
+          <form id="productForm" class="space-y-3.5 text-sm">
+            <div class="grid grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Mã SKU *</label>
+                <input name="sku" value="${esc(p ? p.sku : nextSku)}" required class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent font-mono" />
+              </div>
+              <div class="col-span-2">
+                <label class="block text-xs font-medium text-slate-600 mb-1">Tên sản phẩm *</label>
+                <input name="name" value="${esc(p ? p.name : '')}" required placeholder="VD: Bàn phím cơ không dây" class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Danh mục</label>
+                <select name="category" class="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white ring-accent">
+                  ${state.categories.map(c => `<option value="${esc(c)}" ${p && p.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Phân loại / Thuộc tính</label>
+                <input name="variant" value="${esc(p ? p.variant : 'Đen / Tiêu chuẩn')}" placeholder="VD: Đen / Size L" class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+              </div>
+            </div>
+            <p class="text-[11px] text-slate-400">Gợi ý từ Cấu hình sản phẩm: ${esc(attrSuggestions)}</p>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Giá vốn (VNĐ)</label>
+                <input name="costPrice" type="number" min="0" value="${p ? p.costPrice : 100000}" required class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Giá bán (VNĐ) *</label>
+                <input name="price" type="number" min="0" value="${p ? p.price : 250000}" required class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Tồn kho</label>
+                <input name="stock" type="number" min="0" value="${p ? p.stock : 20}" required class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Mức báo hết</label>
+                <input name="minStock" type="number" min="1" value="${p ? p.minStock : state.settings.lowStockThreshold}" required class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Vị trí kệ</label>
+                <input name="bin" value="${esc(p ? p.bin : 'Kệ A1')}" class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+              </div>
+            </div>
+            <div class="pt-2 flex justify-end gap-2">
+              <button type="button" id="cancelProdForm" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600">Hủy</button>
+              <button type="submit" class="btn-accent px-4 py-2 rounded-xl font-medium">${p ? 'Lưu thay đổi' : 'Thêm sản phẩm'}</button>
+            </div>
+          </form>
+        `);
+        document.getElementById('cancelProdForm').addEventListener('click', closeModal);
+        document.getElementById('productForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const data = {
+            sku: fd.get('sku').trim(),
+            name: fd.get('name').trim(),
+            category: fd.get('category'),
+            variant: fd.get('variant').trim() || 'Tiêu chuẩn',
+            costPrice: Number(fd.get('costPrice')) || 0,
+            price: Number(fd.get('price')) || 0,
+            stock: Number(fd.get('stock')) || 0,
+            minStock: Number(fd.get('minStock')) || 10,
+            bin: fd.get('bin').trim() || 'Kệ chung'
+          };
+          if (p) {
+            Object.assign(p, data);
+            showToast('Đã cập nhật sản phẩm');
+          } else {
+            state.products.unshift(Object.assign({ id: 'p_' + Date.now(), status: 'active', sold: 0 }, data));
+            showToast('Đã thêm sản phẩm mới');
+          }
+          saveState();
+          closeModal();
+          renderCurrentView();
+        });
+      }
+
+      // 4. KHO HÀNG
+      function renderInventory(root) {
+        const totalUnits = state.products.reduce((s, p) => s + (Number(p.stock) || 0), 0);
+        const totalValue = state.products.reduce((s, p) => s + (Number(p.stock) || 0) * (Number(p.costPrice) || 0), 0);
+        const lowCount = state.products.filter(p => p.stock <= (p.minStock || state.settings.lowStockThreshold)).length;
+        const list = inventoryFilter === 'low'
+          ? state.products.filter(p => p.stock <= (p.minStock || state.settings.lowStockThreshold))
+          : state.products;
+
+        root.innerHTML = `
+          <div class="space-y-5 animate-fade">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div class="bg-white rounded-2xl border border-slate-200 p-4">
+                <div class="text-xs text-slate-500">Tổng số lượng tồn</div>
+                <div class="text-2xl font-bold text-slate-900 mt-1">${totalUnits} <span class="text-sm font-normal text-slate-500">sản phẩm</span></div>
+              </div>
+              <div class="bg-white rounded-2xl border border-slate-200 p-4">
+                <div class="text-xs text-slate-500">Giá trị tồn kho (theo giá vốn)</div>
+                <div class="text-2xl font-bold text-slate-900 mt-1">${fmtMoney(totalValue)}</div>
+              </div>
+              <div class="bg-white rounded-2xl border border-slate-200 p-4">
+                <div class="text-xs text-slate-500">Mã hàng cần nhập thêm</div>
+                <div class="text-2xl font-bold ${lowCount > 0 ? 'text-rose-600' : 'text-emerald-600'} mt-1">${lowCount}</div>
+              </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+              <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex gap-2">
+                  <button type="button" data-inv-filter="all" class="px-3 py-1.5 rounded-xl text-xs font-medium ${inventoryFilter === 'all' ? 'btn-accent' : 'bg-slate-100 text-slate-600'}">Tất cả (${state.products.length})</button>
+                  <button type="button" data-inv-filter="low" class="px-3 py-1.5 rounded-xl text-xs font-medium ${inventoryFilter === 'low' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-700'}">Sắp hết hàng (${lowCount})</button>
+                </div>
+                <button id="openStockActionBtn" type="button" class="btn-accent px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-1.5">
+                  <i data-lucide="arrow-left-right" class="w-4 h-4"></i> Tạo phiếu Nhập / Xuất kho
+                </button>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                  <thead class="bg-slate-50 text-slate-500 text-xs">
+                    <tr>
+                      <th class="px-4 py-3 font-medium">SKU</th>
+                      <th class="px-4 py-3 font-medium">Sản phẩm</th>
+                      <th class="px-4 py-3 font-medium">Vị trí</th>
+                      <th class="px-4 py-3 font-medium">Tồn hiện tại</th>
+                      <th class="px-4 py-3 font-medium">Tình trạng</th>
+                      <th class="px-4 py-3 font-medium text-right">Cập nhật nhanh</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${list.map(p => {
+                      const isLow = p.stock <= (p.minStock || state.settings.lowStockThreshold);
+                      return `
+                        <tr class="hover:bg-slate-50/70">
+                          <td class="px-4 py-3 font-mono text-xs text-slate-600">${esc(p.sku)}</td>
+                          <td class="px-4 py-3">
+                            <div class="font-medium text-slate-800">${esc(p.name)}</div>
+                            <div class="text-xs text-slate-400">${esc(p.variant)}</div>
+                          </td>
+                          <td class="px-4 py-3 text-slate-600">${esc(p.bin)}</td>
+                          <td class="px-4 py-3 font-bold ${isLow ? 'text-rose-600' : 'text-slate-900'}">${p.stock} <span class="text-xs font-normal text-slate-400">/ min ${p.minStock}</span></td>
+                          <td class="px-4 py-3">
+                            ${isLow
+                              ? '<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200">Cần nhập thêm</span>'
+                              : '<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">Đủ hàng</span>'}
+                          </td>
+                          <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <button type="button" data-quick-stock="${esc(p.id)}" data-type="in" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-medium mr-1">+ Nhập</button>
+                            <button type="button" data-quick-stock="${esc(p.id)}" data-type="out" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium">- Xuất</button>
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Stock Log -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5">
+              <h3 class="font-semibold text-slate-900 text-sm mb-3">Lịch sử nhập / xuất gần đây</h3>
+              <div class="space-y-2.5">
+                ${state.inventoryLogs.slice(0, 8).map(l => `
+                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 py-2 border-b border-slate-100 last:border-0 text-sm">
+                    <div class="flex items-center gap-2.5">
+                      <span class="px-2 py-0.5 rounded-md text-xs font-semibold ${l.type === 'in' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">${l.type === 'in' ? '+' + l.qty + ' Nhập' : '-' + l.qty + ' Xuất'}</span>
+                      <span class="font-medium text-slate-800">${esc(l.productName)}</span>
+                    </div>
+                    <div class="text-xs text-slate-500">${esc(l.note)} · ${esc(l.staff)} · ${esc(l.date)}</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+
+        root.querySelectorAll('[data-inv-filter]').forEach(b => {
+          b.addEventListener('click', () => {
+            inventoryFilter = b.dataset.invFilter;
+            renderCurrentView();
+          });
+        });
+        document.getElementById('openStockActionBtn').addEventListener('click', () => openStockModal(null, 'in'));
+        root.querySelectorAll('[data-quick-stock]').forEach(b => {
+          b.addEventListener('click', () => openStockModal(b.dataset.quickStock, b.dataset.type));
+        });
+      }
+
+      function openStockModal(prodId, defaultType = 'in') {
+        openModal('Phiếu Nhập / Xuất kho', `
+          <form id="stockForm" class="space-y-3.5 text-sm">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Sản phẩm</label>
+              <select name="productId" class="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white ring-accent">
+                ${state.products.map(p => `<option value="${esc(p.id)}" ${p.id === prodId ? 'selected' : ''}>${esc(p.sku)} — ${esc(p.name)} (Tồn: ${p.stock})</option>`).join('')}
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Loại phiếu</label>
+                <select name="type" class="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white ring-accent">
+                  <option value="in" ${defaultType === 'in' ? 'selected' : ''}>Nhập kho (+)</option>
+                  <option value="out" ${defaultType === 'out' ? 'selected' : ''}>Xuất kho (-)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Số lượng *</label>
+                <input name="qty" type="number" min="1" value="5" required class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Lý do / Ghi chú</label>
+              <input name="note" placeholder="VD: Nhập thêm hàng từ xưởng..." class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+            </div>
+            <div class="pt-2 flex justify-end gap-2">
+              <button type="button" id="cancelStockBtn" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600">Hủy</button>
+              <button type="submit" class="btn-accent px-4 py-2 rounded-xl font-medium">Xác nhận</button>
+            </div>
+          </form>
+        `, 'max-w-md');
+        document.getElementById('cancelStockBtn').addEventListener('click', closeModal);
+        document.getElementById('stockForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const prod = state.products.find(p => p.id === fd.get('productId'));
+          const qty = Math.max(1, parseInt(fd.get('qty'), 10) || 1);
+          const type = fd.get('type');
+          if (!prod) return;
+          if (type === 'in') prod.stock += qty;
+          else prod.stock = Math.max(0, prod.stock - qty);
+          state.inventoryLogs.unshift({
+            id: 'log_' + Date.now(),
+            date: nowStr(),
+            productId: prod.id,
+            productName: prod.name,
+            type,
+            qty,
+            note: fd.get('note').trim() || (type === 'in' ? 'Nhập kho thủ công' : 'Xuất kho thủ công'),
+            staff: state.settings.role
+          });
+          saveState();
+          closeModal();
+          showToast(`Đã ${type === 'in' ? 'nhập' : 'xuất'} ${qty} ${prod.name}`);
+          renderCurrentView();
+        });
+      }
+
+      // 5. CẤU HÌNH SẢN PHẨM
+      function renderConfig(root) {
+        root.innerHTML = `
+          <div class="space-y-5 animate-fade">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <!-- Attributes & Variants -->
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <h3 class="font-semibold text-slate-900 text-sm">Thuộc tính & Biến thể sản phẩm</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">Thiết lập sẵn màu sắc, kích thước, phiên bản để dùng nhanh khi thêm sản phẩm.</p>
+                  </div>
+                </div>
+                <div class="space-y-3">
+                  ${state.attributes.map(attr => `
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                      <div class="font-semibold text-xs text-slate-700 mb-2">${esc(attr.name)}</div>
+                      <div class="flex flex-wrap gap-1.5 mb-2.5">
+                        ${attr.values.map((val, idx) => `
+                          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs text-slate-700">
+                            ${esc(val)}
+                            <button type="button" data-del-attr="${esc(attr.id)}" data-idx="${idx}" class="text-slate-400 hover:text-rose-600 ml-0.5" aria-label="Xóa giá trị">×</button>
+                          </span>
+                        `).join('')}
+                      </div>
+                      <form data-add-attr-val="${esc(attr.id)}" class="flex gap-2">
+                        <input type="text" placeholder="Thêm giá trị mới cho ${esc(attr.name)}..." class="flex-1 text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 ring-accent" required />
+                        <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium">Thêm</button>
+                      </form>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+
+              <!-- Categories + Rules -->
+              <div class="space-y-5">
+                <!-- Categories -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5">
+                  <h3 class="font-semibold text-slate-900 text-sm">Danh mục sản phẩm</h3>
+                  <p class="text-xs text-slate-500 mt-0.5 mb-3">Phân loại giúp lọc sản phẩm và xem thống kê theo nhóm hàng rõ ràng hơn.</p>
+                  <div class="flex flex-wrap gap-2 mb-3">
+                    ${state.categories.map((c, idx) => `
+                      <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700">
+                        ${esc(c)}
+                        ${state.categories.length > 1 ? `<button type="button" data-del-cat="${idx}" class="text-slate-400 hover:text-rose-600" aria-label="Xóa danh mục">×</button>` : ''}
+                      </span>
+                    `).join('')}
+                  </div>
+                  <form id="addCatForm" class="flex gap-2">
+                    <input id="newCatInput" type="text" placeholder="Nhập tên danh mục mới..." class="flex-1 text-sm border border-slate-200 rounded-xl px-3 py-2 ring-accent" required />
+                    <button type="submit" class="btn-accent px-4 py-2 rounded-xl text-sm font-medium">Thêm</button>
+                  </form>
+                </div>
+
+                <!-- Rules -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5">
+                  <h3 class="font-semibold text-slate-900 text-sm mb-3">Quy tắc mã hàng & Vận chuyển mặc định</h3>
+                  <form id="configRulesForm" class="space-y-3 text-sm">
+                    <div class="grid grid-cols-2 gap-3">
+                      <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">Tiền tố mã SKU</label>
+                        <input name="skuPrefix" value="${esc(state.configRules.skuPrefix)}" class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent font-mono" />
+                      </div>
+                      <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">Thuế VAT (%)</label>
+                        <input name="vatPercent" type="number" min="0" max="20" value="${state.configRules.vatPercent}" class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+                      </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                      <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">Phí ship mặc định (VNĐ)</label>
+                        <input name="defaultShipping" type="number" min="0" value="${state.configRules.defaultShipping}" class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+                      </div>
+                      <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">Miễn phí ship từ (VNĐ)</label>
+                        <input name="freeShipFrom" type="number" min="0" value="${state.configRules.freeShipFrom}" class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+                      </div>
+                    </div>
+                    <label class="flex items-center gap-2.5 pt-1 cursor-pointer">
+                      <input name="autoDeductStock" type="checkbox" ${state.configRules.autoDeductStock ? 'checked' : ''} class="rounded border-slate-300 text-blue-600" />
+                      <span class="text-xs text-slate-700">Tự động trừ tồn kho khi tạo đơn hàng mới</span>
+                    </label>
+                    <div class="pt-1">
+                      <button type="submit" class="btn-accent px-4 py-2 rounded-xl text-sm font-medium">Lưu cấu hình</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        root.querySelectorAll('[data-add-attr-val]').forEach(form => {
+          form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const attr = state.attributes.find(a => a.id === form.dataset.addAttrVal);
+            const inp = form.querySelector('input');
+            const v = inp.value.trim();
+            if (!attr || !v) return;
+            if (!attr.values.includes(v)) attr.values.push(v);
+            saveState();
+            showToast(`Đã thêm "${v}" vào ${attr.name}`);
+            renderCurrentView();
+          });
+        });
+
+        root.querySelectorAll('[data-del-attr]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const attr = state.attributes.find(a => a.id === btn.dataset.delAttr);
+            if (!attr) return;
+            attr.values.splice(Number(btn.dataset.idx), 1);
+            saveState();
+            renderCurrentView();
+          });
+        });
+
+        document.getElementById('addCatForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const v = document.getElementById('newCatInput').value.trim();
+          if (!v) return;
+          if (!state.categories.includes(v)) state.categories.push(v);
+          saveState();
+          showToast(`Đã thêm danh mục "${v}"`);
+          renderCurrentView();
+        });
+
+        root.querySelectorAll('[data-del-cat]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.categories.splice(Number(btn.dataset.delCat), 1);
+            saveState();
+            renderCurrentView();
+          });
+        });
+
+        document.getElementById('configRulesForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          state.configRules = {
+            skuPrefix: (fd.get('skuPrefix') || 'SP').trim().toUpperCase(),
+            vatPercent: Number(fd.get('vatPercent')) || 0,
+            defaultShipping: Number(fd.get('defaultShipping')) || 0,
+            freeShipFrom: Number(fd.get('freeShipFrom')) || 0,
+            autoDeductStock: fd.get('autoDeductStock') === 'on'
+          };
+          saveState();
+          showToast('Đã lưu quy tắc cấu hình sản phẩm');
+        });
+      }
+
+      // 6. CHAT KHÁCH HÀNG
+      function renderChat(root) {
+        const filteredChats = chatFilter === 'unread'
+          ? state.chats.filter(c => c.unread > 0)
+          : state.chats;
+        if (!selectedChatId || !state.chats.find(c => c.id === selectedChatId)) {
+          selectedChatId = state.chats[0] ? state.chats[0].id : null;
+        }
+        const activeChat = state.chats.find(c => c.id === selectedChatId);
+
+        root.innerHTML = `
+          <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[560px] animate-fade">
+            <!-- Left conversation list -->
+            <div class="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col">
+              <div class="p-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
+                <div class="flex gap-1.5">
+                  <button type="button" data-chat-filter="all" class="px-3 py-1.5 rounded-xl text-xs font-medium ${chatFilter === 'all' ? 'btn-accent' : 'bg-slate-100 text-slate-600'}">Tất cả (${state.chats.length})</button>
+                  <button type="button" data-chat-filter="unread" class="px-3 py-1.5 rounded-xl text-xs font-medium ${chatFilter === 'unread' ? 'btn-accent' : 'bg-slate-100 text-slate-600'}">Chưa đọc (${state.chats.filter(c => c.unread > 0).length})</button>
+                </div>
+              </div>
+              <div class="divide-y divide-slate-100 overflow-y-auto max-h-[260px] lg:max-h-[540px] chat-scroll">
+                ${filteredChats.length === 0 ? `
+                  <div class="p-6 text-center text-xs text-slate-400">Không có cuộc trò chuyện nào.</div>
+                ` : filteredChats.map(c => {
+                  const lastMsg = c.messages[c.messages.length - 1];
+                  const isSel = c.id === selectedChatId;
+                  return `
+                    <button type="button" data-select-chat="${esc(c.id)}" class="w-full text-left p-3.5 hover:bg-slate-50 transition ${isSel ? 'bg-blue-50/60' : ''}">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="font-semibold text-sm text-slate-900 truncate">${esc(c.customer)}</span>
+                        <span class="text-[11px] text-slate-400 shrink-0">${esc(c.lastTime)}</span>
+                      </div>
+                      <div class="flex items-center justify-between gap-2 mt-1">
+                        <span class="text-xs text-slate-500 truncate">${esc(lastMsg ? lastMsg.text : '')}</span>
+                        ${c.unread > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold shrink-0">${c.unread}</span>` : ''}
+                      </div>
+                      <div class="flex items-center gap-1.5 mt-1.5">
+                        <span class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">${esc(c.channel)}</span>
+                        <span class="text-[10px] px-2 py-0.5 rounded-md bg-amber-50 text-amber-700">${esc(c.tag)}</span>
+                      </div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <!-- Right active conversation -->
+            <div class="lg:col-span-8 flex flex-col">
+              ${!activeChat ? `
+                <div class="flex-1 flex items-center justify-center text-slate-400 text-sm p-8">Chọn một khách hàng để bắt đầu nhắn tin.</div>
+              ` : `
+                <div class="px-4 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div class="font-semibold text-slate-900 text-sm">${esc(activeChat.customer)} <span class="text-xs font-normal text-slate-400">· ${esc(activeChat.phone)}</span></div>
+                    <div class="text-xs text-slate-500">Kênh: ${esc(activeChat.channel)}</div>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <select id="chatTagSelect" class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white ring-accent">
+                      ${['Tư vấn', 'Hỏi đơn', 'VIP', 'Khiếu nại'].map(t => `<option value="${t}" ${activeChat.tag === t ? 'selected' : ''}>Nhãn: ${t}</option>`).join('')}
+                    </select>
+                    <button type="button" id="chatCreateOrderBtn" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700 flex items-center gap-1">
+                      <i data-lucide="shopping-bag" class="w-3.5 h-3.5"></i> Lên đơn nhanh
+                    </button>
+                  </div>
+                </div>
+
+                <div id="chatMessagesBox" class="flex-1 p-4 space-y-3 overflow-y-auto max-h-[340px] lg:max-h-[380px] bg-slate-50/60 chat-scroll">
+                  ${activeChat.messages.map(m => `
+                    <div class="flex ${m.sender === 'shop' ? 'justify-end' : 'justify-start'}">
+                      <div class="max-w-[80%] rounded-2xl px-3.5 py-2.5 text-sm ${m.sender === 'shop' ? 'btn-accent rounded-br-sm' : 'bg-white border border-slate-200 text-slate-800 rounded-bl-sm'}">
+                        <div>${esc(m.text)}</div>
+                        <div class="text-[10px] mt-1 ${m.sender === 'shop' ? 'text-white/75 text-right' : 'text-slate-400'}">${esc(m.time)}</div>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+
+                <!-- Quick replies -->
+                <div class="px-4 py-2 border-t border-slate-100 bg-white flex gap-1.5 overflow-x-auto">
+                  ${state.quickReplies.map((qr, idx) => `
+                    <button type="button" data-quick-reply="${idx}" class="shrink-0 text-xs px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition">${esc(qr.length > 38 ? qr.slice(0, 38) + '…' : qr)}</button>
+                  `).join('')}
+                </div>
+
+                <!-- Input -->
+                <form id="chatSendForm" class="p-3.5 border-t border-slate-100 bg-white flex gap-2">
+                  <input id="chatMessageInput" type="text" placeholder="Nhập tin nhắn trả lời khách..." class="flex-1 text-sm border border-slate-200 rounded-xl px-3.5 py-2 ring-accent" required />
+                  <button type="submit" class="btn-accent px-4 py-2 rounded-xl text-sm font-medium flex items-center gap-1.5 shrink-0">
+                    <i data-lucide="send" class="w-4 h-4"></i> Gửi
+                  </button>
+                </form>
+              `}
+            </div>
+          </div>
+        `;
+
+        root.querySelectorAll('[data-chat-filter]').forEach(b => {
+          b.addEventListener('click', () => {
+            chatFilter = b.dataset.chatFilter;
+            renderCurrentView();
+          });
+        });
+
+        root.querySelectorAll('[data-select-chat]').forEach(b => {
+          b.addEventListener('click', () => {
+            selectedChatId = b.dataset.selectChat;
+            const c = state.chats.find(x => x.id === selectedChatId);
+            if (c && c.unread > 0) {
+              c.unread = 0;
+              saveState();
+            }
+            renderCurrentView();
+          });
+        });
+
+        if (activeChat) {
+          const box = document.getElementById('chatMessagesBox');
+          if (box) box.scrollTop = box.scrollHeight;
+
+          document.getElementById('chatTagSelect').addEventListener('change', (e) => {
+            activeChat.tag = e.target.value;
+            saveState();
+            showToast(`Đã gắn nhãn "${activeChat.tag}"`);
+            renderCurrentView();
+          });
+
+          document.getElementById('chatCreateOrderBtn').addEventListener('click', () => {
+            openNewOrderModal(activeChat.customer, activeChat.phone, activeChat.channel);
+          });
+
+          root.querySelectorAll('[data-quick-reply]').forEach(b => {
+            b.addEventListener('click', () => {
+              const txt = state.quickReplies[Number(b.dataset.quickReply)];
+              const inp = document.getElementById('chatMessageInput');
+              if (inp && txt) {
+                inp.value = txt;
+                inp.focus();
+              }
+            });
+          });
+
+          document.getElementById('chatSendForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const inp = document.getElementById('chatMessageInput');
+            const text = inp.value.trim();
+            if (!text) return;
+            const t = timeStr();
+            activeChat.messages.push({ sender: 'shop', text, time: t });
+            activeChat.lastTime = t;
+            activeChat.unread = 0;
+            saveState();
+            renderCurrentView();
+          });
+        }
+      }
+
+      // 7. THỐNG KÊ
+      function renderAnalytics(root) {
+        const validOrders = state.orders.filter(o => o.status !== 'Đã hủy');
+        const revenue = validOrders.reduce((s, o) => s + orderTotal(o), 0);
+        const avgOrder = validOrders.length > 0 ? Math.round(revenue / validOrders.length) : 0;
+        const completed = state.orders.filter(o => o.status === 'Hoàn thành').length;
+        const completionRate = state.orders.length > 0 ? Math.round((completed / state.orders.length) * 100) : 0;
+
+        const topProducts = [...state.products].sort((a, b) => (b.sold || 0) - (a.sold || 0)).slice(0, 5);
+
+        root.innerHTML = `
+          <div class="space-y-5 animate-fade">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex gap-1.5">
+                <button type="button" data-range="7d" class="px-3.5 py-1.5 rounded-xl text-xs font-medium ${analyticsRange === '7d' ? 'btn-accent' : 'bg-white border border-slate-200 text-slate-600'}">7 ngày qua</button>
+                <button type="button" data-range="30d" class="px-3.5 py-1.5 rounded-xl text-xs font-medium ${analyticsRange === '30d' ? 'btn-accent' : 'bg-white border border-slate-200 text-slate-600'}">30 ngày qua</button>
+              </div>
+              <button id="exportCsvBtn" type="button" class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs sm:text-sm font-medium text-slate-700 flex items-center gap-1.5">
+                <i data-lucide="download" class="w-4 h-4"></i> Xuất báo cáo đơn (CSV)
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div class="bg-white rounded-2xl border border-slate-200 p-5">
+                <div class="text-xs text-slate-500">Tổng doanh thu hiện có</div>
+                <div class="text-2xl font-bold text-slate-900 mt-1">${fmtMoney(revenue)}</div>
+              </div>
+              <div class="bg-white rounded-2xl border border-slate-200 p-5">
+                <div class="text-xs text-slate-500">Giá trị trung bình / đơn</div>
+                <div class="text-2xl font-bold text-slate-900 mt-1">${fmtMoney(avgOrder)}</div>
+              </div>
+              <div class="bg-white rounded-2xl border border-slate-200 p-5">
+                <div class="text-xs text-slate-500">Tỉ lệ hoàn thành đơn</div>
+                <div class="text-2xl font-bold text-emerald-600 mt-1">${completionRate}%</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+              <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5">
+                <h3 class="font-semibold text-slate-900 text-sm mb-3">Biểu đồ doanh thu (${analyticsRange === '7d' ? '7 ngày gần nhất' : '4 tuần gần nhất'})</h3>
+                <div class="relative h-64">
+                  <canvas id="revenueChart"></canvas>
+                </div>
+              </div>
+              <div class="bg-white rounded-2xl border border-slate-200 p-5">
+                <h3 class="font-semibold text-slate-900 text-sm mb-3">Tỉ trọng theo kênh bán</h3>
+                <div class="relative h-64">
+                  <canvas id="channelChart"></canvas>
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-5">
+              <h3 class="font-semibold text-slate-900 text-sm mb-3">Top sản phẩm bán chạy</h3>
+              <div class="space-y-3">
+                ${topProducts.map((p, idx) => {
+                  const maxSold = topProducts[0] && topProducts[0].sold ? topProducts[0].sold : 1;
+                  const pct = Math.round(((p.sold || 0) / maxSold) * 100);
+                  return `
+                    <div>
+                      <div class="flex items-center justify-between text-sm mb-1">
+                        <span class="font-medium text-slate-800">${idx + 1}. ${esc(p.name)}</span>
+                        <span class="text-xs font-semibold text-slate-600">${p.sold || 0} đã bán · ${fmtMoney((p.sold || 0) * p.price)}</span>
+                      </div>
+                      <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full rounded-full" style="width:${pct}%; background-color: var(--accent);"></div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+
+        root.querySelectorAll('[data-range]').forEach(b => {
+          b.addEventListener('click', () => {
+            analyticsRange = b.dataset.range;
+            renderCurrentView();
+          });
+        });
+
+        document.getElementById('exportCsvBtn').addEventListener('click', exportOrdersCsv);
+
+        if (window.Chart) {
+          const accentColor = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#2563eb';
+          const revLabels = analyticsRange === '7d'
+            ? ['26/11', '27/11', '28/11', '29/11', '30/11', '01/12', '02/12']
+            : ['Tuần 1', 'Tuần 2', 'Tuần 3', 'Tuần 4'];
+          const revData = analyticsRange === '7d'
+            ? [1250000, 980000, 1640000, 1180000, 890000, 1420000, Math.max(1850000, revenue / 2)]
+            : [6400000, 7850000, 7120000, Math.max(8900000, revenue)];
+
+          charts.rev = new Chart(document.getElementById('revenueChart'), {
+            type: 'bar',
+            data: {
+              labels: revLabels,
+              datasets: [{
+                label: 'Doanh thu (VNĐ)',
+                data: revData,
+                backgroundColor: accentColor,
+                borderRadius: 8,
+                maxBarThickness: 36
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                y: {
+                  beginAtZero: true,
+                  ticks: { callback: v => (v / 1000000).toFixed(1) + 'tr' }
+                }
+              }
+            }
+          });
+
+          const chMap = { Website: 0, Zalo: 0, Facebook: 0, Shopee: 0 };
+          validOrders.forEach(o => {
+            chMap[o.channel] = (chMap[o.channel] || 0) + orderTotal(o);
+          });
+          charts.ch = new Chart(document.getElementById('channelChart'), {
+            type: 'doughnut',
+            data: {
+              labels: Object.keys(chMap),
+              datasets: [{
+                data: Object.values(chMap),
+                backgroundColor: ['#2563eb', '#0ea5e9', '#14b8a6', '#f59e0b'],
+                borderWidth: 0
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              cutout: '64%',
+              plugins: { legend: { position: 'bottom' } }
+            }
+          });
+        }
+      }
+
+      function exportOrdersCsv() {
+        const rows = [['Ma don', 'Khach hang', 'SDT', 'Kenh', 'Trang thai', 'Ngay tao', 'Tong tien']];
+        state.orders.forEach(o => {
+          rows.push([o.code, o.customer, o.phone, o.channel, o.status, o.createdAt, orderTotal(o)]);
+        });
+        const csv = '\uFEFF' + rows.map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'bao-cao-don-hang.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Đã tải xuống file báo cáo CSV');
+      }
+
+      // CÁ NHÂN HÓA MODAL
+      function openPersonalizeModal() {
+        const s = state.settings;
+        openModal('Cá nhân hóa không gian làm việc', `
+          <form id="personalizeForm" class="space-y-4 text-sm">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Tên cửa hàng</label>
+                <input name="shopName" value="${esc(s.shopName)}" required class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Cách xưng hô lời chào</label>
+                <input name="ownerName" value="${esc(s.ownerName)}" required placeholder="VD: Anh, Anh Minh..." class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Vai trò hiện tại trong nhóm</label>
+              <select name="role" class="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white ring-accent">
+                ${['Chủ shop', 'Thư ký', 'Chuyên viên Marketing', 'Kế toán', 'Trợ lý vận hành'].map(r => `<option value="${r}" ${s.role === r ? 'selected' : ''}>${r}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-2">Màu chủ đạo</label>
+              <div class="grid grid-cols-4 gap-2">
+                ${[
+                  { id: 'blue', label: 'Xanh dương', color: '#2563eb' },
+                  { id: 'teal', label: 'Xanh ngọc', color: '#0d9488' },
+                  { id: 'indigo', label: 'Tím dịu', color: '#4f46e5' },
+                  { id: 'amber', label: 'Cam ấm', color: '#d97706' }
+                ].map(t => `
+                  <label class="cursor-pointer border rounded-xl p-2 flex flex-col items-center gap-1.5 ${s.theme === t.id ? 'border-slate-900 bg-slate-50' : 'border-slate-200'}">
+                    <input type="radio" name="theme" value="${t.id}" ${s.theme === t.id ? 'checked' : ''} class="sr-only" />
+                    <span class="w-6 h-6 rounded-full" style="background:${t.color}"></span>
+                    <span class="text-[11px] font-medium text-slate-700">${t.label}</span>
+                  </label>
+                `).join('')}
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Cỡ chữ hiển thị</label>
+                <select name="fontSize" class="w-full border border-slate-200 rounded-xl px-3 py-2 bg-white ring-accent">
+                  <option value="normal" ${s.fontSize === 'normal' ? 'selected' : ''}>Tiêu chuẩn</option>
+                  <option value="large" ${s.fontSize === 'large' ? 'selected' : ''}>Lớn dễ nhìn</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Ngưỡng báo sắp hết kho</label>
+                <input name="lowStockThreshold" type="number" min="1" value="${s.lowStockThreshold}" class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+              </div>
+            </div>
+            <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <button type="button" id="resetSampleBtn" class="text-xs text-rose-600 hover:underline font-medium">Khôi phục dữ liệu mẫu</button>
+              <div class="flex gap-2">
+                <button type="button" id="cancelPersBtn" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600">Đóng</button>
+                <button type="submit" class="btn-accent px-4 py-2 rounded-xl font-medium">Lưu cài đặt</button>
+              </div>
+            </div>
+          </form>
+        `);
+
+        document.getElementById('cancelPersBtn').addEventListener('click', closeModal);
+        document.getElementById('resetSampleBtn').addEventListener('click', () => {
+          state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+          saveState();
+          applySettingsUI();
+          closeModal();
+          showToast('Đã khôi phục dữ liệu mẫu ban đầu', 'info');
+          renderCurrentView();
+        });
+        document.getElementById('personalizeForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          state.settings = {
+            shopName: fd.get('shopName').trim() || 'Shop Của Anh',
+            ownerName: fd.get('ownerName').trim() || 'Anh',
+            role: fd.get('role'),
+            theme: fd.get('theme') || 'blue',
+            fontSize: fd.get('fontSize') || 'normal',
+            lowStockThreshold: Math.max(1, Number(fd.get('lowStockThreshold')) || 10)
+          };
+          saveState();
+          applySettingsUI();
+          closeModal();
+          showToast('Đã lưu cài đặt cá nhân hóa');
+          renderCurrentView();
+        });
+      }
+
+      // ======================== INIT ========================
+      document.querySelectorAll('#mainNav .nav-item').forEach(btn => {
+        btn.addEventListener('click', () => switchView(btn.dataset.view));
+      });
+      document.getElementById('openSidebarBtn').addEventListener('click', openMobileSidebar);
+      document.getElementById('closeSidebarBtn').addEventListener('click', closeMobileSidebar);
+      document.getElementById('sidebarOverlay').addEventListener('click', closeMobileSidebar);
+      document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+      document.getElementById('modalBackdrop').addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) closeModal();
+      });
+      document.getElementById('openPersonalizeBtn').addEventListener('click', openPersonalizeModal);
+      document.getElementById('quickNewOrderBtn').addEventListener('click', () => openNewOrderModal());
+      document.getElementById('quickRoleSelect').addEventListener('change', (e) => {
+        state.settings.role = e.target.value;
+        saveState();
+        applySettingsUI();
+        showToast(`Đã chuyển sang góc nhìn: ${state.settings.role}`, 'info');
+        if (currentView === 'overview') renderCurrentView();
+      });
+
+      applySettingsUI();
+      renderCurrentView();
+    })();
+  </script>
+</body>
+</html>
