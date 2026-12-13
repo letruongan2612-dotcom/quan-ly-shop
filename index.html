@@ -304,7 +304,7 @@
         'Thư ký': 'Ưu tiên xác nhận đơn hàng mới, quản lý hội thoại khách hàng và ghi chú giao hàng.',
         'Chuyên viên Marketing': 'Theo dõi sản phẩm bán chạy ở mục Thống kê để chọn mẫu chạy nội dung.',
         'Kế toán': 'Kiểm tra giá vốn, biên lợi nhuận sản phẩm và xuất báo cáo CSV cuối ngày.',
-        'Trợ lý vận hành': 'Ưu tiên đóng gói đơn chờ gửi, in phiếu giao hàng và nhập bổ sung kho.'
+        'Trợ lý vận hành': 'Ưu tiên đóng gói đơn chờ gửi, gắn mã vận đơn SPX và in phiếu giao hàng.'
       };
 
       let state = loadState();
@@ -379,7 +379,7 @@
         return 'https://' + u;
       }
 
-      function copyToClipboard(text, successMsg = 'Đã sao chép tin nhắn') {
+      function copyToClipboard(text, successMsg = 'Đã sao chép') {
         if (!text) return;
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(text).then(() => showToast(successMsg)).catch(() => fallbackCopy(text, successMsg));
@@ -417,6 +417,18 @@
         }, 0);
         const netSales = Math.max(0, orderSubtotal(o) - (Number(o.discount) || 0));
         return netSales - cost;
+      }
+
+      function isMissingTracking(o) {
+        return o.status !== 'Đã hủy' && !String(o.trackingCode || '').trim();
+      }
+
+      function assignTrackingToOrder(ord, rawCode) {
+        const code = String(rawCode || '').trim();
+        ord.trackingCode = code;
+        if (code && ord.status === 'Chờ xác nhận') {
+          ord.status = 'Đang đóng gói';
+        }
       }
 
       function upsertCustomer(name, phone, address, channel) {
@@ -600,7 +612,7 @@
         const validOrders = state.orders.filter(o => o.status !== 'Đã hủy');
         const totalRevenue = validOrders.reduce((s, o) => s + orderTotal(o), 0);
         const totalProfit = validOrders.reduce((s, o) => s + orderProfit(o), 0);
-        const pendingOrders = state.orders.filter(o => o.status === 'Chờ xác nhận');
+        const missingTrackingCount = state.orders.filter(isMissingTracking).length;
         const lowStockItems = state.products.filter(p => p.stock <= (p.minStock ?? state.settings.lowStockThreshold));
         const roleTip = ROLE_TIPS[state.settings.role] || ROLE_TIPS['Chủ shop'];
 
@@ -616,11 +628,11 @@
                 <p class="text-sm text-slate-500 mt-1">${esc(roleTip)}</p>
               </div>
               <div class="flex flex-wrap gap-2 shrink-0">
+                <button type="button" data-action="go-spx-batch" class="px-3.5 py-2 rounded-xl border border-orange-200 bg-orange-50/70 hover:bg-orange-100 text-sm font-medium text-orange-800 flex items-center gap-1.5 transition">
+                  <i data-lucide="truck" class="w-4 h-4"></i> Nhập vận đơn SPX (${missingTrackingCount})
+                </button>
                 <button type="button" data-action="go-products" class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 flex items-center gap-1.5 transition">
                   <i data-lucide="package-plus" class="w-4 h-4"></i> Thêm sản phẩm
-                </button>
-                <button type="button" data-action="go-inventory" class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 flex items-center gap-1.5 transition">
-                  <i data-lucide="arrow-down-to-line" class="w-4 h-4"></i> Nhập kho
                 </button>
               </div>
             </div>
@@ -644,13 +656,13 @@
                 <div class="text-xs text-slate-500 mt-1">Doanh thu thuần trừ giá vốn</div>
               </div>
 
-              <button type="button" data-action="go-orders-pending" class="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-amber-300 transition">
+              <button type="button" data-action="go-orders-untracked" class="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-orange-300 transition">
                 <div class="flex items-center justify-between text-slate-500 text-xs font-medium">
-                  <span>Đơn chờ xác nhận</span>
-                  <span class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><i data-lucide="clock" class="w-4 h-4"></i></span>
+                  <span>Đơn chưa có vận đơn</span>
+                  <span class="w-8 h-8 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center"><i data-lucide="truck" class="w-4 h-4"></i></span>
                 </div>
-                <div class="text-2xl font-bold text-slate-900 mt-2">${pendingOrders.length}</div>
-                <div class="text-xs text-amber-700 mt-1 font-medium">Xem danh sách đơn →</div>
+                <div class="text-2xl font-bold text-slate-900 mt-2">${missingTrackingCount}</div>
+                <div class="text-xs text-orange-700 mt-1 font-medium">Gắn mã SPX ngay →</div>
               </button>
 
               <button type="button" data-action="go-inventory-low" class="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-rose-300 transition">
@@ -685,7 +697,10 @@
                       <tbody class="divide-y divide-slate-100">
                         ${state.orders.slice(0, 5).map(o => `
                           <tr class="hover:bg-slate-50/70">
-                            <td class="px-5 py-3 font-semibold text-slate-800">${esc(o.code)}</td>
+                            <td class="px-5 py-3">
+                              <div class="font-semibold text-slate-800">${esc(o.code)}</div>
+                              ${o.trackingCode ? `<div class="text-[11px] font-mono text-orange-700">${esc(o.trackingCode)}</div>` : ''}
+                            </td>
                             <td class="px-5 py-3">
                               <div class="font-medium text-slate-800">${esc(o.customer)}</div>
                               <div class="text-xs text-slate-400">${esc(o.channel)} · ${esc(o.paymentMethod || 'COD')}</div>
@@ -729,10 +744,10 @@
           </div>
         `;
 
+        root.querySelector('[data-action="go-spx-batch"]').addEventListener('click', openBatchSpxModal);
         root.querySelector('[data-action="go-products"]').addEventListener('click', () => switchView('products'));
-        root.querySelector('[data-action="go-inventory"]').addEventListener('click', () => switchView('inventory'));
         root.querySelector('[data-action="go-orders"]').addEventListener('click', () => switchView('orders'));
-        root.querySelector('[data-action="go-orders-pending"]').addEventListener('click', () => { orderFilter = 'Chờ xác nhận'; switchView('orders'); });
+        root.querySelector('[data-action="go-orders-untracked"]').addEventListener('click', () => { orderFilter = 'Chưa có vận đơn'; switchView('orders'); });
         root.querySelector('[data-action="go-inventory-low"]').addEventListener('click', () => { inventoryFilter = 'low'; switchView('inventory'); });
 
         root.querySelectorAll('[data-toggle-task]').forEach(cb => {
@@ -758,29 +773,132 @@
         });
       }
 
-      // 2. DANH SÁCH ĐƠN
+      // 2. DANH SÁCH ĐƠN + NHẬP NHANH VẬN ĐƠN SPX
+      function openBatchSpxModal() {
+        const untracked = state.orders.filter(isMissingTracking);
+        openModal('Nhập nhanh mã vận đơn SPX Express', `
+          <div class="space-y-4 text-sm">
+            <div class="bg-orange-50/80 border border-orange-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-orange-900">
+              <span>Quét mã vạch hoặc dán mã vận đơn SPX cho từng đơn bên dưới. Khi lưu mã vận đơn, đơn ở trạng thái <strong>Chờ xác nhận</strong> sẽ tự chuyển sang <strong>Đang đóng gói</strong>.</span>
+              <a href="https://spx.vn/" target="_blank" rel="noopener noreferrer" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-medium">Mở cổng SPX ↗</a>
+            </div>
+
+            ${untracked.length === 0 ? `
+              <div class="p-8 text-center text-slate-500 text-sm">Tất cả đơn hàng hợp lệ đều đã có mã vận đơn.</div>
+              <div class="flex justify-end">
+                <button type="button" id="closeBatchSpxEmpty" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600">Đóng</button>
+              </div>
+            ` : `
+              <form id="batchSpxForm" class="space-y-3">
+                <div class="max-h-72 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
+                  ${untracked.map(o => `
+                    <div class="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white">
+                      <div class="min-w-0">
+                        <div class="font-semibold text-slate-900 text-xs">${esc(o.code)} · ${esc(o.customer)} <span class="font-normal text-slate-500">(${esc(o.phone)})</span></div>
+                        <div class="text-[11px] text-slate-500 truncate">${esc(o.address)} · Thu hộ: ${o.isPaid ? '0đ' : fmtMoney(orderTotal(o))}</div>
+                      </div>
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" data-copy-addr="${esc(`${o.customer} - ${o.phone} - ${o.address}`)}" class="px-2 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] text-slate-600" title="Copy thông tin nhận hàng để dán qua SPX">Copy ĐC</button>
+                        <input type="text" data-batch-track-id="${esc(o.id)}" placeholder="Nhập mã SPXVN..." class="w-44 text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 ring-accent font-mono" />
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+
+                <div class="pt-1 flex justify-end gap-2">
+                  <button type="button" id="cancelBatchSpx" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600">Hủy</button>
+                  <button type="submit" class="btn-accent px-4 py-2 rounded-xl font-medium">Lưu tất cả mã vận đơn</button>
+                </div>
+              </form>
+            `}
+          </div>
+        `, 'max-w-2xl');
+
+        const emptyBtn = document.getElementById('closeBatchSpxEmpty');
+        if (emptyBtn) emptyBtn.addEventListener('click', closeModal);
+
+        const modalBody = document.getElementById('modalBody');
+        modalBody.querySelectorAll('[data-copy-addr]').forEach(btn => {
+          btn.addEventListener('click', () => copyToClipboard(btn.dataset.copyAddr, 'Đã copy tên, SĐT & địa chỉ khách'));
+        });
+
+        const form = document.getElementById('batchSpxForm');
+        if (form) {
+          document.getElementById('cancelBatchSpx').addEventListener('click', closeModal);
+          const inputs = Array.from(form.querySelectorAll('[data-batch-track-id]'));
+          inputs.forEach((inp, idx) => {
+            inp.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                if (inputs[idx + 1]) inputs[idx + 1].focus();
+              }
+            });
+          });
+          if (inputs[0]) inputs[0].focus();
+
+          form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            let updated = 0;
+            inputs.forEach(inp => {
+              const val = inp.value.trim();
+              if (!val) return;
+              const ord = state.orders.find(x => x.id === inp.dataset.batchTrackId);
+              if (ord) {
+                assignTrackingToOrder(ord, val);
+                updated++;
+              }
+            });
+            if (updated === 0) {
+              showToast('Anh chưa nhập mã vận đơn nào', 'info');
+              return;
+            }
+            saveState();
+            closeModal();
+            showToast(`Đã cập nhật mã vận đơn cho ${updated} đơn hàng`);
+            renderCurrentView();
+          });
+        }
+      }
+
       function renderOrders(root) {
-        const statuses = ['Tất cả', 'Chờ xác nhận', 'Đang đóng gói', 'Đang giao', 'Hoàn thành', 'Đã hủy'];
+        const statuses = ['Tất cả', 'Chưa có vận đơn', 'Chờ xác nhận', 'Đang đóng gói', 'Đang giao', 'Hoàn thành', 'Đã hủy'];
         const filtered = state.orders.filter(o => {
-          const matchStatus = orderFilter === 'Tất cả' || o.status === orderFilter;
+          const matchStatus = orderFilter === 'Tất cả'
+            ? true
+            : orderFilter === 'Chưa có vận đơn'
+            ? isMissingTracking(o)
+            : o.status === orderFilter;
           const q = orderSearch.trim().toLowerCase();
           const matchSearch = !q || o.code.toLowerCase().includes(q) || o.customer.toLowerCase().includes(q) || o.phone.includes(q) || (o.trackingCode || '').toLowerCase().includes(q);
           return matchStatus && matchSearch;
         });
 
+        const missingCount = state.orders.filter(isMissingTracking).length;
+
         root.innerHTML = `
           <div class="space-y-4 animate-fade">
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div class="flex flex-wrap gap-1.5">
-                ${statuses.map(st => {
-                  const cnt = st === 'Tất cả' ? state.orders.length : state.orders.filter(o => o.status === st).length;
-                  const active = orderFilter === st;
-                  return `<button type="button" data-order-filter="${esc(st)}" class="px-3 py-1.5 rounded-xl text-xs font-medium transition ${active ? 'btn-accent shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${esc(st)} (${cnt})</button>`;
-                }).join('')}
-              </div>
-              <div class="relative w-full md:w-64">
-                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-                <input id="orderSearchInput" type="text" value="${esc(orderSearch)}" placeholder="Tìm mã đơn, tên, SĐT, vận đơn..." class="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl ring-accent" />
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+              <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div class="flex flex-wrap gap-1.5">
+                  ${statuses.map(st => {
+                    const cnt = st === 'Tất cả'
+                      ? state.orders.length
+                      : st === 'Chưa có vận đơn'
+                      ? missingCount
+                      : state.orders.filter(o => o.status === st).length;
+                    const active = orderFilter === st;
+                    return `<button type="button" data-order-filter="${esc(st)}" class="px-3 py-1.5 rounded-xl text-xs font-medium transition ${active ? 'btn-accent shadow-sm' : (st === 'Chưa có vận đơn' && cnt > 0 ? 'bg-orange-50 text-orange-800 hover:bg-orange-100' : 'bg-slate-100 text-slate-600 hover:bg-slate-200')}">${esc(st)} (${cnt})</button>`;
+                  }).join('')}
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" id="openBatchSpxBtn" class="px-3 py-2 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-800 text-xs font-semibold flex items-center gap-1.5 shrink-0">
+                    <i data-lucide="truck" class="w-4 h-4"></i> Nhập vận đơn SPX (${missingCount})
+                  </button>
+                  <div class="relative w-full sm:w-56">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                    <input id="orderSearchInput" type="text" value="${esc(orderSearch)}" placeholder="Tìm mã đơn, tên, SĐT, SPX..." class="w-full pl-9 pr-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-xl ring-accent" />
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -789,7 +907,7 @@
                 <table class="w-full text-left text-sm">
                   <thead class="bg-slate-50 text-slate-500 text-xs border-b border-slate-100">
                     <tr>
-                      <th class="px-4 py-3 font-medium">Mã đơn</th>
+                      <th class="px-4 py-3 font-medium">Mã đơn / Vận đơn SPX</th>
                       <th class="px-4 py-3 font-medium">Khách hàng</th>
                       <th class="px-4 py-3 font-medium">Sản phẩm</th>
                       <th class="px-4 py-3 font-medium">Tổng / Thanh toán</th>
@@ -799,13 +917,23 @@
                   </thead>
                   <tbody class="divide-y divide-slate-100">
                     ${filtered.length === 0 ? `
-                      <tr><td colspan="6" class="px-4 py-10 text-center text-slate-400 text-sm">Chưa có đơn hàng phù hợp. Nhấn <strong>Tạo đơn mới</strong> để lên đơn.</td></tr>
+                      <tr><td colspan="6" class="px-4 py-10 text-center text-slate-400 text-sm">Chưa có đơn hàng phù hợp.</td></tr>
                     ` : filtered.map(o => `
                       <tr class="hover:bg-slate-50/70">
                         <td class="px-4 py-3.5">
                           <div class="font-semibold text-slate-900">${esc(o.code)}</div>
-                          <div class="text-xs text-slate-400">${esc(o.createdAt)}</div>
-                          ${o.trackingCode ? `<div class="text-[11px] font-mono text-indigo-600 mt-0.5">VĐ: ${esc(o.trackingCode)}</div>` : ''}
+                          <div class="text-[11px] text-slate-400 mb-1.5">${esc(o.createdAt)}</div>
+                          ${o.trackingCode ? `
+                            <div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-orange-50 border border-orange-200 text-orange-800 font-mono text-[11px]">
+                              <span>SPX: ${esc(o.trackingCode)}</span>
+                              <button type="button" data-copy-track="${esc(o.trackingCode)}" class="hover:text-orange-950 underline" title="Copy mã vận đơn">Copy</button>
+                            </div>
+                          ` : (o.status !== 'Đã hủy' ? `
+                            <div class="flex items-center gap-1">
+                              <input type="text" data-inline-track="${esc(o.id)}" placeholder="Nhập mã SPX..." class="w-32 text-[11px] border border-slate-200 rounded-lg px-2 py-1 ring-accent font-mono bg-white" />
+                              <button type="button" data-save-inline-track="${esc(o.id)}" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-medium">Lưu</button>
+                            </div>
+                          ` : '')}
                         </td>
                         <td class="px-4 py-3.5">
                           <div class="font-medium text-slate-800">${esc(o.customer)}</div>
@@ -837,6 +965,8 @@
           </div>
         `;
 
+        document.getElementById('openBatchSpxBtn').addEventListener('click', openBatchSpxModal);
+
         root.querySelectorAll('[data-order-filter]').forEach(btn => {
           btn.addEventListener('click', () => {
             orderFilter = btn.dataset.orderFilter;
@@ -849,6 +979,39 @@
           renderCurrentView();
           const inp = document.getElementById('orderSearchInput');
           if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+        });
+
+        root.querySelectorAll('[data-copy-track]').forEach(btn => {
+          btn.addEventListener('click', () => copyToClipboard(btn.dataset.copyTrack, 'Đã copy mã vận đơn SPX'));
+        });
+
+        function saveInlineTracking(orderId) {
+          const inp = root.querySelector(`[data-inline-track="${orderId}"]`);
+          const ord = state.orders.find(o => o.id === orderId);
+          if (!inp || !ord) return;
+          const val = inp.value.trim();
+          if (!val) {
+            showToast('Anh chưa nhập mã vận đơn', 'info');
+            inp.focus();
+            return;
+          }
+          assignTrackingToOrder(ord, val);
+          saveState();
+          updateBadges();
+          showToast(`Đã gắn mã vận đơn ${val} cho ${ord.code}`);
+          renderCurrentView();
+        }
+
+        root.querySelectorAll('[data-save-inline-track]').forEach(btn => {
+          btn.addEventListener('click', () => saveInlineTracking(btn.dataset.saveInlineTrack));
+        });
+        root.querySelectorAll('[data-inline-track]').forEach(inp => {
+          inp.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              saveInlineTracking(inp.dataset.inlineTrack);
+            }
+          });
         });
 
         root.querySelectorAll('[data-order-status]').forEach(sel => {
@@ -905,7 +1068,7 @@
               <div style="font-size:11px;color:#475569;text-transform:uppercase;font-weight:600;">Người nhận</div>
               <div style="font-weight:700;font-size:14px;margin-top:2px;">${esc(o.customer)} — ${esc(o.phone)}</div>
               <div style="margin-top:2px;">${esc(o.address)}</div>
-              ${o.trackingCode ? `<div style="margin-top:4px;font-weight:600;">Mã vận đơn: ${esc(o.trackingCode)}</div>` : ''}
+              ${o.trackingCode ? `<div style="margin-top:4px;font-weight:700;font-family:monospace;">Vận đơn SPX: ${esc(o.trackingCode)}</div>` : ''}
             </div>
             <div style="border-top:1px dashed #64748b;border-bottom:1px dashed #64748b;padding:8px 0;margin-bottom:10px;">
               <div style="font-size:11px;color:#475569;text-transform:uppercase;font-weight:600;margin-bottom:4px;">Nội dung hàng (${o.items.reduce((s, i) => s + i.qty, 0)} SP)</div>
@@ -966,7 +1129,7 @@
             <form id="orderMetaForm" class="bg-slate-50 p-3.5 rounded-xl space-y-2.5 border border-slate-200/80">
               <div class="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label class="block text-[11px] font-medium text-slate-600 mb-1">Mã vận đơn</label>
+                  <label class="block text-[11px] font-medium text-slate-600 mb-1">Mã vận đơn SPX</label>
                   <input name="trackingCode" value="${esc(o.trackingCode || '')}" placeholder="VD: SPXVN..." class="w-full text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 ring-accent font-mono" />
                 </div>
                 <div>
@@ -977,10 +1140,13 @@
                   </label>
                 </div>
               </div>
-              <div class="flex justify-between items-center pt-1">
-                <button type="button" id="modalPrintSlipBtn" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-700 flex items-center gap-1.5">
-                  <i data-lucide="printer" class="w-3.5 h-3.5"></i> In phiếu giao hàng
-                </button>
+              <div class="flex flex-wrap justify-between items-center gap-2 pt-1">
+                <div class="flex gap-1.5">
+                  <button type="button" id="modalPrintSlipBtn" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-700 flex items-center gap-1.5">
+                    <i data-lucide="printer" class="w-3.5 h-3.5"></i> In phiếu
+                  </button>
+                  <a href="https://spx.vn/" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-orange-50 border border-orange-200 hover:bg-orange-100 text-xs font-medium text-orange-800">Mở SPX ↗</a>
+                </div>
                 <button type="submit" class="btn-accent px-3 py-1.5 rounded-lg text-xs font-medium">Lưu thông tin</button>
               </div>
             </form>
@@ -993,7 +1159,7 @@
         document.getElementById('orderMetaForm').addEventListener('submit', (e) => {
           e.preventDefault();
           const fd = new FormData(e.target);
-          o.trackingCode = fd.get('trackingCode').trim();
+          assignTrackingToOrder(o, fd.get('trackingCode'));
           o.isPaid = fd.get('isPaid') === 'on';
           saveState();
           showToast('Đã cập nhật mã vận đơn & thanh toán');
@@ -1128,9 +1294,15 @@
               </div>
             </div>
 
-            <div>
-              <label class="block text-xs font-medium text-slate-600 mb-1">Ghi chú đơn hàng</label>
-              <input name="note" placeholder="Ghi chú giao hàng, màu sắc..." class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Mã vận đơn SPX (nếu có sẵn)</label>
+                <input name="trackingCode" placeholder="VD: SPXVN..." class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent font-mono" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Ghi chú đơn hàng</label>
+                <input name="note" placeholder="Ghi chú giao hàng, màu sắc..." class="w-full border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+              </div>
             </div>
 
             <div class="bg-slate-50 px-3.5 py-2.5 rounded-xl flex items-center justify-between">
@@ -1195,6 +1367,7 @@
           const customerAddress = fd.get('address').trim() || 'Chưa cập nhật';
           const channel = fd.get('channel');
           const paymentMethod = fd.get('paymentMethod');
+          const initialTrack = (fd.get('trackingCode') || '').trim();
 
           const newOrder = {
             id: 'o_' + Date.now(),
@@ -1205,8 +1378,8 @@
             channel,
             paymentMethod,
             isPaid: paymentMethod !== 'COD',
-            trackingCode: '',
-            status: 'Chờ xác nhận',
+            trackingCode: initialTrack,
+            status: initialTrack ? 'Đang đóng gói' : 'Chờ xác nhận',
             createdAt: nowStr(),
             discount: Math.max(0, Number(fd.get('discount')) || 0),
             shippingFee: Math.max(0, Number(fd.get('shippingFee')) || 0),
@@ -1981,7 +2154,6 @@
 
         root.innerHTML = `
           <div class="space-y-4 animate-fade">
-            <!-- Channel status bar -->
             <div class="bg-white rounded-2xl border border-slate-200 p-3.5 flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2 text-xs">
                 <span class="font-semibold text-slate-700">Kênh nhắn tin:</span>
@@ -2168,7 +2340,7 @@
           if (box) box.scrollTop = box.scrollHeight;
 
           root.querySelectorAll('[data-copy-msg]').forEach(b => {
-            b.addEventListener('click', () => copyToClipboard(b.dataset.copyMsg));
+            b.addEventListener('click', () => copyToClipboard(b.dataset.copyMsg, 'Đã sao chép tin nhắn'));
           });
 
           document.getElementById('chatTagSelect').addEventListener('change', (e) => {
@@ -2355,7 +2527,7 @@
       }
 
       function exportOrdersCsv() {
-        const rows = [['Ma don', 'Khach hang', 'SDT', 'Kenh', 'Thanh toan', 'Trang thai', 'Ma van don', 'Ngay tao', 'Tong tien']];
+        const rows = [['Ma don', 'Khach hang', 'SDT', 'Kenh', 'Thanh toan', 'Trang thai', 'Ma van don SPX', 'Ngay tao', 'Tong tien']];
         state.orders.forEach(o => {
           rows.push([o.code, o.customer, o.phone, o.channel, o.paymentMethod || 'COD', o.status, o.trackingCode || '', o.createdAt, orderTotal(o)]);
         });
