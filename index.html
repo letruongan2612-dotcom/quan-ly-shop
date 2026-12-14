@@ -244,7 +244,7 @@
 
   <script>
     (function () {
-      const STORAGE_KEY = 'anh_shop_workspace_live_v3';
+      const STORAGE_KEY = 'anh_shop_workspace_live_v4';
 
       const EMPTY_STATE = {
         settings: {
@@ -269,6 +269,15 @@
           freeShipFrom: 500000,
           vatPercent: 0,
           autoDeductStock: true
+        },
+        spxIntegration: {
+          enabled: false,
+          createOrderEndpoint: '',
+          syncStatusEndpoint: '',
+          pickupName: '',
+          pickupPhone: '',
+          pickupAddress: '',
+          autoPushOnNewOrder: false
         },
         messagingChannels: {
           facebook: {
@@ -304,7 +313,7 @@
         'Thư ký': 'Ưu tiên xác nhận đơn hàng mới, quản lý hội thoại khách hàng và ghi chú giao hàng.',
         'Chuyên viên Marketing': 'Theo dõi sản phẩm bán chạy ở mục Thống kê để chọn mẫu chạy nội dung.',
         'Kế toán': 'Kiểm tra giá vốn, biên lợi nhuận sản phẩm và xuất báo cáo CSV cuối ngày.',
-        'Trợ lý vận hành': 'Ưu tiên đóng gói đơn chờ gửi, gắn mã vận đơn SPX và in phiếu giao hàng.'
+        'Trợ lý vận hành': 'Ưu tiên đóng gói đơn chờ gửi, đẩy vận đơn SPX và in phiếu giao hàng.'
       };
 
       let state = loadState();
@@ -322,6 +331,7 @@
       function loadState() {
         try {
           const raw = localStorage.getItem(STORAGE_KEY)
+            || localStorage.getItem('anh_shop_workspace_live_v3')
             || localStorage.getItem('anh_shop_workspace_live_v2')
             || localStorage.getItem('anh_shop_workspace_live_v1');
           if (raw) {
@@ -329,6 +339,7 @@
             return Object.assign({}, EMPTY_STATE, parsed, {
               settings: Object.assign({}, EMPTY_STATE.settings, parsed.settings || {}),
               configRules: Object.assign({}, EMPTY_STATE.configRules, parsed.configRules || {}),
+              spxIntegration: Object.assign({}, EMPTY_STATE.spxIntegration, parsed.spxIntegration || {}),
               messagingChannels: {
                 facebook: Object.assign({}, EMPTY_STATE.messagingChannels.facebook, (parsed.messagingChannels && parsed.messagingChannels.facebook) || {}),
                 zalo: Object.assign({}, EMPTY_STATE.messagingChannels.zalo, (parsed.messagingChannels && parsed.messagingChannels.zalo) || {})
@@ -431,6 +442,121 @@
         }
       }
 
+      async function pushOrderToSpxBackend(ord, silent = false) {
+        const spx = state.spxIntegration;
+        const endpoint = sanitizeUrl(spx.createOrderEndpoint);
+        if (!endpoint) {
+          if (!silent) {
+            showToast('Chưa cấu hình URL Backend SPX. Đang mở bảng cấu hình...', 'info');
+            openSpxConfigModal();
+          }
+          return false;
+        }
+        if (ord.status === 'Đã hủy') {
+          if (!silent) showToast('Không thể đẩy đơn đã hủy sang SPX', 'error');
+          return false;
+        }
+
+        const payload = {
+          action: 'create_spx_order',
+          shop: {
+            shopName: state.settings.shopName,
+            pickupName: spx.pickupName || state.settings.shopName,
+            pickupPhone: spx.pickupPhone || state.settings.shopPhone || '',
+            pickupAddress: spx.pickupAddress || state.settings.shopAddress || ''
+          },
+          order: {
+            id: ord.id,
+            code: ord.code,
+            customer: ord.customer,
+            phone: ord.phone,
+            address: ord.address,
+            channel: ord.channel,
+            paymentMethod: ord.paymentMethod || 'COD',
+            isPaid: Boolean(ord.isPaid),
+            codAmount: ord.isPaid ? 0 : orderTotal(ord),
+            orderValue: orderTotal(ord),
+            note: ord.note || '',
+            items: ord.items || []
+          }
+        };
+
+        try {
+          if (!silent) showToast(`Đang đẩy đơn ${ord.code} sang backend SPX...`, 'info');
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          const tracking = data.trackingCode || data.tracking_code || data.awb || data.waybill || (data.data && (data.data.trackingCode || data.data.tracking_code || data.data.awb));
+          if (!tracking) {
+            throw new Error(data.message || 'Backend không trả về mã vận đơn (trackingCode)');
+          }
+          assignTrackingToOrder(ord, tracking);
+          ord.spxSyncStatus = 'Đã đẩy API';
+          ord.spxSyncedAt = nowStr();
+          saveState();
+          updateBadges();
+          showToast(`Đẩy SPX thành công: ${ord.code} → ${tracking}`);
+          renderCurrentView();
+          return true;
+        } catch (err) {
+          ord.spxSyncStatus = 'Lỗi đẩy API';
+          saveState();
+          showToast(`Lỗi đẩy đơn ${ord.code}: ${err.message || 'Không kết nối được backend'}`, 'error');
+          renderCurrentView();
+          return false;
+        }
+      }
+
+      async function syncAllSpxStatuses() {
+        const spx = state.spxIntegration;
+        const endpoint = sanitizeUrl(spx.syncStatusEndpoint);
+        if (!endpoint) {
+          showToast('Chưa nhập URL Webhook/API đồng bộ trạng thái SPX', 'info');
+          openSpxConfigModal();
+          return;
+        }
+        const trackedOrders = state.orders.filter(o => o.trackingCode && o.status !== 'Hoàn thành' && o.status !== 'Đã hủy');
+        if (trackedOrders.length === 0) {
+          showToast('Không có đơn đang vận chuyển cần đồng bộ', 'info');
+          return;
+        }
+        try {
+          showToast(`Đang đồng bộ trạng thái ${trackedOrders.length} vận đơn SPX...`, 'info');
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'sync_spx_status',
+              trackingCodes: trackedOrders.map(o => o.trackingCode)
+            })
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          const updates = Array.isArray(data.updates) ? data.updates : [];
+          let changed = 0;
+          updates.forEach(u => {
+            const ord = state.orders.find(o => o.trackingCode === u.trackingCode);
+            if (ord && u.status && ['Chờ xác nhận', 'Đang đóng gói', 'Đang giao', 'Hoàn thành', 'Đã hủy'].includes(u.status)) {
+              if (ord.status !== u.status) {
+                ord.status = u.status;
+                if (u.status === 'Hoàn thành') ord.isPaid = true;
+                changed++;
+              }
+            }
+          });
+          saveState();
+          updateBadges();
+          showToast(`Đồng bộ xong: cập nhật ${changed} đơn hàng`);
+          renderCurrentView();
+        } catch (err) {
+          showToast(`Lỗi đồng bộ SPX: ${err.message || 'Không kết nối được backend'}`, 'error');
+        }
+      }
+
       function upsertCustomer(name, phone, address, channel) {
         const cleanPhone = (phone || '').trim();
         const cleanName = (name || '').trim();
@@ -494,7 +620,7 @@
           el.style.opacity = '0';
           el.style.transition = 'opacity 0.2s';
           setTimeout(() => el.remove(), 220);
-        }, 2600);
+        }, 2800);
       }
 
       function applySettingsUI() {
@@ -615,21 +741,28 @@
         const missingTrackingCount = state.orders.filter(isMissingTracking).length;
         const lowStockItems = state.products.filter(p => p.stock <= (p.minStock ?? state.settings.lowStockThreshold));
         const roleTip = ROLE_TIPS[state.settings.role] || ROLE_TIPS['Chủ shop'];
+        const spxReady = Boolean(state.spxIntegration.enabled && state.spxIntegration.createOrderEndpoint);
 
         root.innerHTML = `
           <div class="space-y-6 animate-fade">
             <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <div class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full badge-accent mb-2">
-                  <i data-lucide="user-check" class="w-3.5 h-3.5"></i>
-                  <span>${esc(state.settings.role)} · ${esc(state.settings.shopName)}</span>
+                <div class="flex flex-wrap items-center gap-2 mb-2">
+                  <span class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full badge-accent">
+                    <i data-lucide="user-check" class="w-3.5 h-3.5"></i>
+                    <span>${esc(state.settings.role)} · ${esc(state.settings.shopName)}</span>
+                  </span>
+                  <button type="button" data-action="go-spx-config" class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border ${spxReady ? 'bg-orange-50 text-orange-800 border-orange-200' : 'bg-slate-50 text-slate-600 border-slate-200'}">
+                    <span class="w-2 h-2 rounded-full ${spxReady ? 'bg-orange-600' : 'bg-slate-400'}"></span>
+                    <span>API SPX: ${spxReady ? 'Đã nối Backend' : 'Chưa nối Backend'}</span>
+                  </button>
                 </div>
                 <h2 class="text-xl font-bold text-slate-900">Chào ${esc(state.settings.ownerName)}, chúc một ngày bán hàng thuận lợi!</h2>
                 <p class="text-sm text-slate-500 mt-1">${esc(roleTip)}</p>
               </div>
               <div class="flex flex-wrap gap-2 shrink-0">
                 <button type="button" data-action="go-spx-batch" class="px-3.5 py-2 rounded-xl border border-orange-200 bg-orange-50/70 hover:bg-orange-100 text-sm font-medium text-orange-800 flex items-center gap-1.5 transition">
-                  <i data-lucide="truck" class="w-4 h-4"></i> Nhập vận đơn SPX (${missingTrackingCount})
+                  <i data-lucide="truck" class="w-4 h-4"></i> Vận đơn SPX (${missingTrackingCount})
                 </button>
                 <button type="button" data-action="go-products" class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 flex items-center gap-1.5 transition">
                   <i data-lucide="package-plus" class="w-4 h-4"></i> Thêm sản phẩm
@@ -662,7 +795,7 @@
                   <span class="w-8 h-8 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center"><i data-lucide="truck" class="w-4 h-4"></i></span>
                 </div>
                 <div class="text-2xl font-bold text-slate-900 mt-2">${missingTrackingCount}</div>
-                <div class="text-xs text-orange-700 mt-1 font-medium">Gắn mã SPX ngay →</div>
+                <div class="text-xs text-orange-700 mt-1 font-medium">Đẩy SPX hoặc gắn mã →</div>
               </button>
 
               <button type="button" data-action="go-inventory-low" class="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-rose-300 transition">
@@ -744,6 +877,7 @@
           </div>
         `;
 
+        root.querySelector('[data-action="go-spx-config"]').addEventListener('click', openSpxConfigModal);
         root.querySelector('[data-action="go-spx-batch"]').addEventListener('click', openBatchSpxModal);
         root.querySelector('[data-action="go-products"]').addEventListener('click', () => switchView('products'));
         root.querySelector('[data-action="go-orders"]').addEventListener('click', () => switchView('orders'));
@@ -773,13 +907,109 @@
         });
       }
 
-      // 2. DANH SÁCH ĐƠN + NHẬP NHANH VẬN ĐƠN SPX
+      // 2. CẤU HÌNH API / WEBHOOK SPX EXPRESS
+      function openSpxConfigModal() {
+        const spx = state.spxIntegration;
+        const sampleReq = JSON.stringify({
+          action: 'create_spx_order',
+          shop: { shopName: 'Shop Của Anh', pickupName: 'Kho chính', pickupPhone: '0909...', pickupAddress: 'Biên Hòa, Đồng Nai' },
+          order: { code: 'DH-0001', customer: 'Nguyễn Văn A', phone: '0908...', address: 'Quận 1, TP.HCM', codAmount: 250000, items: [{ name: 'Sản phẩm A', qty: 1, price: 250000 }] }
+        }, null, 2);
+        const sampleRes = JSON.stringify({ trackingCode: 'SPXVN061234567890' });
+
+        openModal('Cấu hình kết nối API / Webhook SPX Express', `
+          <form id="spxConfigForm" class="space-y-3.5 text-sm">
+            <div class="bg-orange-50 border border-orange-200 rounded-xl p-3 text-xs text-orange-950 space-y-1">
+              <div class="font-semibold">Lưu ý bảo mật khi nối SPX API:</div>
+              <p>Không nhập <strong>Secret Key / App Secret</strong> của SPX vào đây. Khóa bí mật cần đặt ở máy chủ trung gian (Backend / Cloud Function / Worker), và anh chỉ dán <strong>URL Endpoint HTTPS</strong> của máy chủ trung gian vào 2 ô dưới.</p>
+            </div>
+
+            <div class="flex items-center justify-between bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200">
+              <span class="font-semibold text-slate-800 text-xs">Kích hoạt nút Đẩy đơn API SPX</span>
+              <label class="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                <input name="enabled" type="checkbox" ${spx.enabled ? 'checked' : ''} class="rounded border-slate-300 text-orange-600" />
+                <span>Bật kết nối</span>
+              </label>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">URL Backend tạo vận đơn SPX (POST JSON) *</label>
+              <input name="createOrderEndpoint" value="${esc(spx.createOrderEndpoint)}" placeholder="https://api-cua-anh.workers.dev/spx/create-order" class="w-full text-xs border border-slate-200 rounded-xl px-3 py-2 ring-accent font-mono" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">URL Backend đồng bộ trạng thái vận đơn (tùy chọn)</label>
+              <input name="syncStatusEndpoint" value="${esc(spx.syncStatusEndpoint)}" placeholder="https://api-cua-anh.workers.dev/spx/sync-status" class="w-full text-xs border border-slate-200 rounded-xl px-3 py-2 ring-accent font-mono" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Tên người gửi / Kho lấy hàng</label>
+                <input name="pickupName" value="${esc(spx.pickupName)}" placeholder="VD: Kho Shop Của Anh" class="w-full text-xs border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">SĐT kho lấy hàng</label>
+                <input name="pickupPhone" value="${esc(spx.pickupPhone)}" placeholder="0909..." class="w-full text-xs border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Địa chỉ lấy hàng mặc định (khớp hồ sơ SPX)</label>
+              <input name="pickupAddress" value="${esc(spx.pickupAddress)}" placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành..." class="w-full text-xs border border-slate-200 rounded-xl px-3 py-2 ring-accent" />
+            </div>
+
+            <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <input name="autoPushOnNewOrder" type="checkbox" ${spx.autoPushOnNewOrder ? 'checked' : ''} class="rounded border-slate-300 text-orange-600" />
+              <span>Tự động đẩy đơn sang SPX ngay sau khi bấm Lưu đơn hàng mới</span>
+            </label>
+
+            <details class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs">
+              <summary class="font-semibold text-slate-700 cursor-pointer">Xem mẫu dữ liệu JSON web gửi đi & nhận về</summary>
+              <div class="mt-2 space-y-2">
+                <div>
+                  <div class="text-[11px] text-slate-500 mb-1">Web gửi POST tới URL tạo vận đơn:</div>
+                  <pre class="bg-slate-900 text-slate-100 p-2.5 rounded-lg overflow-x-auto text-[11px]">${esc(sampleReq)}</pre>
+                </div>
+                <div>
+                  <div class="text-[11px] text-slate-500 mb-1">Backend cần trả về JSON chứa mã vận đơn:</div>
+                  <pre class="bg-slate-900 text-emerald-300 p-2.5 rounded-lg overflow-x-auto text-[11px]">${esc(sampleRes)}</pre>
+                </div>
+              </div>
+            </details>
+
+            <div class="pt-2 flex justify-end gap-2">
+              <button type="button" id="cancelSpxCfg" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600">Hủy</button>
+              <button type="submit" class="btn-accent px-4 py-2 rounded-xl font-medium">Lưu cấu hình SPX</button>
+            </div>
+          </form>
+        `, 'max-w-xl');
+
+        document.getElementById('cancelSpxCfg').addEventListener('click', closeModal);
+        document.getElementById('spxConfigForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          state.spxIntegration = {
+            enabled: fd.get('enabled') === 'on',
+            createOrderEndpoint: (fd.get('createOrderEndpoint') || '').trim(),
+            syncStatusEndpoint: (fd.get('syncStatusEndpoint') || '').trim(),
+            pickupName: (fd.get('pickupName') || '').trim(),
+            pickupPhone: (fd.get('pickupPhone') || '').trim(),
+            pickupAddress: (fd.get('pickupAddress') || '').trim(),
+            autoPushOnNewOrder: fd.get('autoPushOnNewOrder') === 'on'
+          };
+          saveState();
+          closeModal();
+          showToast('Đã lưu cấu hình kết nối API SPX');
+          renderCurrentView();
+        });
+      }
+
       function openBatchSpxModal() {
         const untracked = state.orders.filter(isMissingTracking);
         openModal('Nhập nhanh mã vận đơn SPX Express', `
           <div class="space-y-4 text-sm">
             <div class="bg-orange-50/80 border border-orange-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-orange-900">
-              <span>Quét mã vạch hoặc dán mã vận đơn SPX cho từng đơn bên dưới. Khi lưu mã vận đơn, đơn ở trạng thái <strong>Chờ xác nhận</strong> sẽ tự chuyển sang <strong>Đang đóng gói</strong>.</span>
+              <span>Quét mã vạch hoặc dán mã vận đơn SPX cho từng đơn bên dưới, hoặc bấm <strong>Đẩy API</strong> nếu đã nối backend SPX.</span>
               <a href="https://spx.vn/" target="_blank" rel="noopener noreferrer" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-medium">Mở cổng SPX ↗</a>
             </div>
 
@@ -798,8 +1028,9 @@
                         <div class="text-[11px] text-slate-500 truncate">${esc(o.address)} · Thu hộ: ${o.isPaid ? '0đ' : fmtMoney(orderTotal(o))}</div>
                       </div>
                       <div class="flex items-center gap-1.5 shrink-0">
-                        <button type="button" data-copy-addr="${esc(`${o.customer} - ${o.phone} - ${o.address}`)}" class="px-2 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] text-slate-600" title="Copy thông tin nhận hàng để dán qua SPX">Copy ĐC</button>
-                        <input type="text" data-batch-track-id="${esc(o.id)}" placeholder="Nhập mã SPXVN..." class="w-44 text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 ring-accent font-mono" />
+                        <button type="button" data-batch-push-spx="${esc(o.id)}" class="px-2 py-1.5 rounded-lg bg-orange-50 border border-orange-200 hover:bg-orange-100 text-[11px] font-medium text-orange-800">Đẩy API</button>
+                        <button type="button" data-copy-addr="${esc(`${o.customer} - ${o.phone} - ${o.address}`)}" class="px-2 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] text-slate-600">Copy ĐC</button>
+                        <input type="text" data-batch-track-id="${esc(o.id)}" placeholder="Nhập mã SPXVN..." class="w-40 text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 ring-accent font-mono" />
                       </div>
                     </div>
                   `).join('')}
@@ -820,6 +1051,14 @@
         const modalBody = document.getElementById('modalBody');
         modalBody.querySelectorAll('[data-copy-addr]').forEach(btn => {
           btn.addEventListener('click', () => copyToClipboard(btn.dataset.copyAddr, 'Đã copy tên, SĐT & địa chỉ khách'));
+        });
+        modalBody.querySelectorAll('[data-batch-push-spx]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const ord = state.orders.find(x => x.id === btn.dataset.batchPushSpx);
+            if (!ord) return;
+            const ok = await pushOrderToSpxBackend(ord);
+            if (ok) closeModal();
+          });
         });
 
         const form = document.getElementById('batchSpxForm');
@@ -874,10 +1113,31 @@
         });
 
         const missingCount = state.orders.filter(isMissingTracking).length;
+        const spxReady = Boolean(state.spxIntegration.enabled && state.spxIntegration.createOrderEndpoint);
 
         root.innerHTML = `
           <div class="space-y-4 animate-fade">
             <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                <div class="flex items-center gap-2 text-xs">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border ${spxReady ? 'bg-orange-50 text-orange-800 border-orange-200' : 'bg-slate-50 text-slate-600 border-slate-200'}">
+                    <span class="w-2 h-2 rounded-full ${spxReady ? 'bg-orange-600' : 'bg-slate-400'}"></span>
+                    <strong>SPX Express:</strong> ${spxReady ? 'Sẵn sàng đẩy đơn API' : 'Chưa gắn URL Backend'}
+                  </span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" id="openSpxConfigBtn" class="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center gap-1.5">
+                    <i data-lucide="plug" class="w-3.5 h-3.5"></i> Cấu hình API SPX
+                  </button>
+                  <button type="button" id="syncSpxStatusBtn" class="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center gap-1.5">
+                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Đồng bộ trạng thái SPX
+                  </button>
+                  <button type="button" id="openBatchSpxBtn" class="px-3 py-1.5 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-800 text-xs font-semibold flex items-center gap-1.5">
+                    <i data-lucide="truck" class="w-3.5 h-3.5"></i> Nhập vận đơn (${missingCount})
+                  </button>
+                </div>
+              </div>
+
               <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div class="flex flex-wrap gap-1.5">
                   ${statuses.map(st => {
@@ -890,14 +1150,9 @@
                     return `<button type="button" data-order-filter="${esc(st)}" class="px-3 py-1.5 rounded-xl text-xs font-medium transition ${active ? 'btn-accent shadow-sm' : (st === 'Chưa có vận đơn' && cnt > 0 ? 'bg-orange-50 text-orange-800 hover:bg-orange-100' : 'bg-slate-100 text-slate-600 hover:bg-slate-200')}">${esc(st)} (${cnt})</button>`;
                   }).join('')}
                 </div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <button type="button" id="openBatchSpxBtn" class="px-3 py-2 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-800 text-xs font-semibold flex items-center gap-1.5 shrink-0">
-                    <i data-lucide="truck" class="w-4 h-4"></i> Nhập vận đơn SPX (${missingCount})
-                  </button>
-                  <div class="relative w-full sm:w-56">
-                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-                    <input id="orderSearchInput" type="text" value="${esc(orderSearch)}" placeholder="Tìm mã đơn, tên, SĐT, SPX..." class="w-full pl-9 pr-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-xl ring-accent" />
-                  </div>
+                <div class="relative w-full lg:w-64">
+                  <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                  <input id="orderSearchInput" type="text" value="${esc(orderSearch)}" placeholder="Tìm mã đơn, tên, SĐT, SPX..." class="w-full pl-9 pr-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-xl ring-accent" />
                 </div>
               </div>
             </div>
@@ -929,8 +1184,9 @@
                               <button type="button" data-copy-track="${esc(o.trackingCode)}" class="hover:text-orange-950 underline" title="Copy mã vận đơn">Copy</button>
                             </div>
                           ` : (o.status !== 'Đã hủy' ? `
-                            <div class="flex items-center gap-1">
-                              <input type="text" data-inline-track="${esc(o.id)}" placeholder="Nhập mã SPX..." class="w-32 text-[11px] border border-slate-200 rounded-lg px-2 py-1 ring-accent font-mono bg-white" />
+                            <div class="flex flex-wrap items-center gap-1">
+                              <button type="button" data-push-spx="${esc(o.id)}" class="px-2 py-1 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-[11px] font-medium">Đẩy SPX</button>
+                              <input type="text" data-inline-track="${esc(o.id)}" placeholder="Hoặc nhập mã..." class="w-28 text-[11px] border border-slate-200 rounded-lg px-2 py-1 ring-accent font-mono bg-white" />
                               <button type="button" data-save-inline-track="${esc(o.id)}" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-medium">Lưu</button>
                             </div>
                           ` : '')}
@@ -965,7 +1221,16 @@
           </div>
         `;
 
+        document.getElementById('openSpxConfigBtn').addEventListener('click', openSpxConfigModal);
+        document.getElementById('syncSpxStatusBtn').addEventListener('click', syncAllSpxStatuses);
         document.getElementById('openBatchSpxBtn').addEventListener('click', openBatchSpxModal);
+
+        root.querySelectorAll('[data-push-spx]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const ord = state.orders.find(o => o.id === btn.dataset.pushSpx);
+            if (ord) pushOrderToSpxBackend(ord);
+          });
+        });
 
         root.querySelectorAll('[data-order-filter]').forEach(btn => {
           btn.addEventListener('click', () => {
@@ -1145,7 +1410,7 @@
                   <button type="button" id="modalPrintSlipBtn" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-700 flex items-center gap-1.5">
                     <i data-lucide="printer" class="w-3.5 h-3.5"></i> In phiếu
                   </button>
-                  <a href="https://spx.vn/" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-orange-50 border border-orange-200 hover:bg-orange-100 text-xs font-medium text-orange-800">Mở SPX ↗</a>
+                  <button type="button" id="modalPushSpxBtn" class="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-medium">Đẩy API SPX</button>
                 </div>
                 <button type="submit" class="btn-accent px-3 py-1.5 rounded-lg text-xs font-medium">Lưu thông tin</button>
               </div>
@@ -1156,6 +1421,10 @@
         `);
 
         document.getElementById('modalPrintSlipBtn').addEventListener('click', () => printOrderSlip(o.id));
+        document.getElementById('modalPushSpxBtn').addEventListener('click', async () => {
+          const ok = await pushOrderToSpxBackend(o);
+          if (ok) closeModal();
+        });
         document.getElementById('orderMetaForm').addEventListener('submit', (e) => {
           e.preventDefault();
           const fd = new FormData(e.target);
@@ -1346,7 +1615,7 @@
         });
 
         document.getElementById('cancelNewOrder').addEventListener('click', closeModal);
-        document.getElementById('newOrderForm').addEventListener('submit', (e) => {
+        document.getElementById('newOrderForm').addEventListener('submit', async (e) => {
           e.preventDefault();
           const fd = new FormData(e.target);
           const mergedMap = {};
@@ -1398,6 +1667,10 @@
           closeModal();
           showToast(`Đã tạo đơn ${code}`);
           renderCurrentView();
+
+          if (!initialTrack && state.spxIntegration.enabled && state.spxIntegration.autoPushOnNewOrder && state.spxIntegration.createOrderEndpoint) {
+            await pushOrderToSpxBackend(newOrder, true);
+          }
         });
       }
 
@@ -2645,6 +2918,7 @@
               state = Object.assign({}, EMPTY_STATE, parsed, {
                 settings: Object.assign({}, EMPTY_STATE.settings, parsed.settings || {}),
                 configRules: Object.assign({}, EMPTY_STATE.configRules, parsed.configRules || {}),
+                spxIntegration: Object.assign({}, EMPTY_STATE.spxIntegration, parsed.spxIntegration || {}),
                 messagingChannels: {
                   facebook: Object.assign({}, EMPTY_STATE.messagingChannels.facebook, (parsed.messagingChannels && parsed.messagingChannels.facebook) || {}),
                   zalo: Object.assign({}, EMPTY_STATE.messagingChannels.zalo, (parsed.messagingChannels && parsed.messagingChannels.zalo) || {})
